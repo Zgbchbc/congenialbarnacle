@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using LastFrontier.Audio;
+using LastFrontier.Weapons;
 using UnityEngine;
 
 namespace LastFrontier.Destruction
@@ -9,8 +10,15 @@ namespace LastFrontier.Destruction
     /// Колонна-стенд: боевое разрушение — развал на куски от нагруженной стороны
     /// (models-props-rebuild §6.1). Состав: ровно 18 фрагментов + 4–6 ширд из общего пула.
     /// Погружение при EXHAUSTED 21/21 — НЕ разрушение: целая колонна уходит под землю (SinkExhausted).
+    ///
+    /// Цель оружейного стека (фикс блокера v2): HP-модель и IWeaponTarget живут
+    /// здесь, симметрично GateDestruction (Setup/ApplyHit): раньше HP у колонны
+    /// не было вовсе, а Collapse не вызывал НИКТО — колонну было нельзя разбить.
+    /// Прочность поколения задаёт геймплей (ColumnGateLink) по difficulty-spec:
+    /// 130×(1+t/1000). IHeroOnlyTarget: по колонне работает только герой.
+    /// В TargetRegistry колонна не входит, для потоков — DestructibleRegistry.
     /// </summary>
-    public class ColumnCollapse : MonoBehaviour
+    public class ColumnCollapse : MonoBehaviour, IWeaponTarget, IHeroOnlyTarget
     {
         [Header("Стенд")]
         [SerializeField] private GameObject columnStatic;   // merged-группа собранного стенда
@@ -44,6 +52,52 @@ namespace LastFrontier.Destruction
 
         public bool IsCollapsed { get; private set; }
 
+        /// <summary>Прочность текущего поколения стенда (задаёт геймплей через Setup).</summary>
+        public float MaxHp { get; private set; }
+        public float Hp { get; private set; }
+
+        /// <summary>Задать прочность поколения (как GateDestruction.Setup): полный HP.</summary>
+        public void Setup(float maxHp)
+        {
+            MaxHp = maxHp;
+            Hp = maxHp;
+        }
+
+        /// <summary>
+        /// Попадание по стенду — HP-путь к развалу. damageSideX — мировая x
+        /// стороны урона для Collapse (развал идёт от нагруженной стороны).
+        /// </summary>
+        public void ApplyHit(float damage, float damageSideX)
+        {
+            if (IsCollapsed || ExhaustedLock || Hp <= 0f || damage <= 0f) return;
+            Hp -= damage;
+            if (Hp <= 0f)
+            {
+                Hp = 0f;
+                Collapse(damageSideX);
+            }
+        }
+
+        // ================= Цель оружейного стека (IWeaponTarget) =================
+
+        public Vector3 Position => transform.position;
+        public bool IsAlive => !IsCollapsed && !ExhaustedLock && Hp > 0f;
+        bool IWeaponTarget.IsBoss => false;
+        bool IWeaponTarget.IsGiant => false;
+        bool IWeaponTarget.IsFatty => false;
+        bool IWeaponTarget.IsAirborne => false;
+
+        /// <summary>Попадание оружейного стека: только прямой урон контекста
+        /// (контроль/ДоТ по стенду не действуют). HitContext точки не несёт —
+        /// сторона урона = сторона игрока: герой всегда правее колонны
+        /// (x героя ≥ −2,3 против x колонны −3,8), что совпадает с fallback
+        /// «при неоднозначности — сторона игрока» из спеки развала.</summary>
+        public void ReceiveHit(in HitContext hit)
+        {
+            if (hit.Damage <= 0f) return;
+            ApplyHit(hit.Damage, transform.position.x + 1f);
+        }
+
         /// <summary>
         /// EXHAUSTED 21/21: колонна ушла окончательно до конца забега.
         /// Ставит ColumnExhaustedLink по событию WeaponCollection.OnExhausted;
@@ -59,6 +113,23 @@ namespace LastFrontier.Destruction
         private void Awake()
         {
             CacheHome();
+            EnsureHitCollider();
+            DestructibleRegistry.Register(this);
+        }
+
+        private void OnEnable() => DestructibleRegistry.Register(this);
+        private void OnDisable() => DestructibleRegistry.Unregister(this);
+        private void OnDestroy() => DestructibleRegistry.Unregister(this);
+
+        /// <summary>Снарядам нужен коллайдер на объекте: визуальные боксы стенда
+        /// коллайдеров не имеют (MaterialIntegration их сносит), поэтому хитбокс
+        /// ставит сам компонент — по габаритам стенда (1,7 × 3,6 × 1,0).</summary>
+        private void EnsureHitCollider()
+        {
+            if (GetComponent<Collider>() != null) return;
+            var box = gameObject.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, 1.8f, 0f);
+            box.size = new Vector3(1.7f, 3.6f, 1.0f);
         }
 
         private void CacheHome()
@@ -219,6 +290,7 @@ namespace LastFrontier.Destruction
         {
             if (ExhaustedLock) return;
             IsCollapsed = false;
+            Hp = MaxHp; // новое поколение — полная прочность (MaxHp задал Setup связки)
             CacheHome();
             if (columnGroup != null) columnGroup.localPosition = _groupHome;
             if (columnStatic != null) columnStatic.SetActive(true);
