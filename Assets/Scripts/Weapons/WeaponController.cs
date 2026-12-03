@@ -44,6 +44,11 @@ namespace LastFrontier.Weapons
         public event Action<WeaponData> OnEquipped;
         public event Action OnShotFired;
         public event Action OnReloadStarted;
+        /// <summary>Тик потока («Факел»/«Ржавчина»): origin, направление, ЧЕСТНАЯ дальность
+        /// струи (MaxRange: 14 / 11). Визуальный слой рисует струю ровно до этой границы
+        /// с затуханием — игрок видит, где оружие перестаёт доставать (отчёт игрока §3.2).
+        /// Урон и так обрезан честно: QueryRadius(MaxRange) + RangeFactor → 0 на границе.</summary>
+        public event Action<Vector3, Vector3, float> OnStreamTick;
         /// <summary>Визуал луча «Иглы»: от дула до конца линии (1 переиспользуемый меш — на стороне визуала).</summary>
         public event Action<Vector3, Vector3> OnBeamFired;
         /// <summary>Телеграф «Ступы»: точка и радиус полного урона за TelegraphTime до удара.</summary>
@@ -298,6 +303,7 @@ namespace LastFrontier.Weapons
             Vector3 origin = MuzzlePosition;
             Vector3 forward = Muzzle != null ? Muzzle.forward : transform.forward;
 
+            OnStreamTick?.Invoke(origin, forward, data.MaxRange);
             TargetRegistry.QueryRadius(origin, data.MaxRange, _queryBuffer);
             for (int i = 0; i < _queryBuffer.Count; i++)
             {
