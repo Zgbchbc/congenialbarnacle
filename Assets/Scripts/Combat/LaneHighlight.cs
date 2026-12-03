@@ -54,7 +54,7 @@ namespace LastFrontier.Combat
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = _material;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadow = false;
+            mr.receiveShadows = false;
             go.SetActive(false);
             return go;
         }

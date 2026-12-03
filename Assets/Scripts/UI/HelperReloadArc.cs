@@ -30,7 +30,7 @@ namespace LastFrontier.UI
             _material = new Material(Shader.Find("Sprites/Default"));
             _renderer.sharedMaterial = _material;
             _renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _renderer.receiveShadow = false;
+            _renderer.receiveShadows = false;
             SetColor(UiTokens.ReloadAmber);
             gameObject.SetActive(false);
         }

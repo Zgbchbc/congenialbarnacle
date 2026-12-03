@@ -191,7 +191,7 @@ namespace LastFrontier.Bosses
                     var mr = zq.Go.AddComponent<MeshRenderer>();
                     mr.sharedMaterial = _material;
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    mr.receiveShadow = false;
+                    mr.receiveShadows = false;
                     _pool.Add(zq);
                 }
             }

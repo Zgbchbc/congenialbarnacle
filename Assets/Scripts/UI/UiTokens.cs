@@ -106,7 +106,7 @@ namespace LastFrontier.UI
                 }
                 tex.Apply();
                 _rounded = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f,
-                    SpriteMeshType.FullRect, new Vector4(r, r, r, r));
+                    0u, SpriteMeshType.FullRect, new Vector4(r, r, r, r));
                 return _rounded;
             }
         }
