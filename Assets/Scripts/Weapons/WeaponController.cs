@@ -36,6 +36,8 @@ namespace LastFrontier.Weapons
         public float DamageMultiplier = 1f;
         [Tooltip("Авто-огонь: ствол стреляет сам, пока есть состояние боя")]
         public bool AutoFire = true;
+        [Tooltip("Ствол принадлежит герою (ставит HeroAgent). Колонну/ворота по дизайну v2 поражает только герой — см. IHeroOnlyTarget")]
+        public bool IsHeroOwned;
 
         public WeaponInstance Instance { get; private set; }
         public WeaponData CurrentWeapon => Instance != null ? Instance.Data : null;
@@ -218,7 +220,8 @@ namespace LastFrontier.Weapons
             if (!Physics.Raycast(Muzzle2.position, dir, out RaycastHit hit,
                     data.SubTriggerRange, TargetMask, QueryTriggerInteraction.Collide))
                 return;
-            if (hit.collider.GetComponentInParent<IWeaponTarget>() == null)
+            var subTarget = hit.collider.GetComponentInParent<IWeaponTarget>();
+            if (subTarget == null || !WeaponTargetRules.CanDamage(subTarget, this))
                 return;
             if (!Instance.TryConsumeSubCharge())
                 return;
@@ -306,33 +309,46 @@ namespace LastFrontier.Weapons
             OnStreamTick?.Invoke(origin, forward, data.MaxRange);
             TargetRegistry.QueryRadius(origin, data.MaxRange, _queryBuffer);
             for (int i = 0; i < _queryBuffer.Count; i++)
-            {
-                IWeaponTarget t = _queryBuffer[i];
-                Vector3 to = t.Position - origin;
-                float dist = to.magnitude;
-                if (dist < 0.01f) continue;
-                // Конус струи ~±20°.
-                if (Vector3.Dot(forward, to / dist) < 0.94f) continue;
-                float factor = DamageFalloff.RangeFactor(data, dist);
-                if (factor <= 0f) continue;
+                ApplyStreamHit(_queryBuffer[i], data, origin, forward);
 
-                bool crit = Random.value < DamageFalloff.CritChance;
-                float dmg = data.Damage * factor * DamageMultiplier;
-                if (crit) dmg *= DamageFalloff.CritFactor;
-                t.ReceiveHit(new HitContext
-                {
-                    SourceWeapon = data.Id,
-                    Damage = dmg,
-                    IsCritical = crit,
-                    BurnDps = data.BurnDps,
-                    BurnDuration = data.BurnDuration,
-                    PoisonDps = data.PoisonDps,
-                    PoisonDuration = data.PoisonDuration
-                });
+            // Интерактивы (колонна/ворота): в TargetRegistry не входят (см.
+            // DestructibleRegistry), поток проверяет их тем же конусом отдельно.
+            for (int i = 0; i < DestructibleRegistry.All.Count; i++)
+            {
+                IWeaponTarget t = DestructibleRegistry.All[i];
+                if (t == null || !t.IsAlive) continue;
+                if (!WeaponTargetRules.CanDamage(t, this)) continue;
+                ApplyStreamHit(t, data, origin, forward);
             }
 
             Instance.ConsumeAmmo(1); // 1 тик = 1 единица запаса струи
             OnShotFired?.Invoke();
+        }
+
+        /// <summary>Один тик потока по одной цели: конус ~±20°, честная дальность, ДоТ в контексте.</summary>
+        private void ApplyStreamHit(IWeaponTarget t, WeaponData data, Vector3 origin, Vector3 forward)
+        {
+            Vector3 to = t.Position - origin;
+            float dist = to.magnitude;
+            if (dist < 0.01f) return;
+            // Конус струи ~±20°.
+            if (Vector3.Dot(forward, to / dist) < 0.94f) return;
+            float factor = DamageFalloff.RangeFactor(data, dist);
+            if (factor <= 0f) return;
+
+            bool crit = Random.value < DamageFalloff.CritChance;
+            float dmg = data.Damage * factor * DamageMultiplier;
+            if (crit) dmg *= DamageFalloff.CritFactor;
+            t.ReceiveHit(new HitContext
+            {
+                SourceWeapon = data.Id,
+                Damage = dmg,
+                IsCritical = crit,
+                BurnDps = data.BurnDps,
+                BurnDuration = data.BurnDuration,
+                PoisonDps = data.PoisonDps,
+                PoisonDuration = data.PoisonDuration
+            });
         }
 
         // ------------------------------------------------------------------
@@ -369,6 +385,12 @@ namespace LastFrontier.Weapons
             {
                 IWeaponTarget t = BeamBuffer[i].collider.GetComponentInParent<IWeaponTarget>();
                 if (t == null || !t.IsAlive) continue;
+                if (!WeaponTargetRules.CanDamage(t, this))
+                {
+                    // Луч помощника упирается в колонну/ворота, но урона не наносит (только герой).
+                    beamEnd = BeamBuffer[i].point;
+                    continue;
+                }
                 beamEnd = BeamBuffer[i].point;
                 float dist = Vector3.Distance(origin, t.Position);
                 DistanceZone zone = DamageFalloff.GetZone(dist);

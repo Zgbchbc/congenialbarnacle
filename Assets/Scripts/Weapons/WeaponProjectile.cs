@@ -159,6 +159,13 @@ namespace LastFrontier.Weapons
                 HandleWorldHit(nearest.point);
                 return true;
             }
+            if (!WeaponTargetRules.CanDamage(target, _owner))
+            {
+                // Колонна/ворота поражает только герой (дизайн v2): снаряд
+                // помощника останавливается о них как о стену, без урона.
+                HandleWorldHit(nearest.point);
+                return true;
+            }
             if (_ignored.Contains(target) || _alreadyHit.Contains(target))
                 return false; // пролетаем сквозь уже обработанную цель
 
