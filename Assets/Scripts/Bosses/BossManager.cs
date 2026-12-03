@@ -5,7 +5,14 @@
 // момент окна; один босс на цикл — если окно занято/пропущено, bossAt уезжает в следующий цикл.
 // Прерывание: новый вызов во время подъёма арены отменяет ожидающего босса (поколение),
 // арены дочищает ArenaManager — полуподнятой арены и «висячего» босса не остаётся.
+//
+// ЕДИНЫЙ ИСТОЧНИК ЦИКЛА: этот класс — единственный владелец БТС в игре.
+// Фазы цикла публикуются в GameUiEvents.BtsChanged (HUD + AudioDirector:
+// BossWarning за 5 с до момента босса — оттуда bts_warning). Дублирующий
+// Core.BtsCycle в GameManager удалён интегратором.
 using System.Collections.Generic;
+using LastFrontier.Core;
+using LastFrontier.UI;
 using UnityEngine;
 
 namespace LastFrontier.Bosses
@@ -74,6 +81,8 @@ namespace LastFrontier.Bosses
             _summonInProgress = true;
             _pendingBoss = id;
             BossEvents.RaiseBossSummoned(id);
+            // Зеркало активности для RunDirector (темп толпы ×0.55, запрет Гиганта).
+            if (GameManager.Instance != null) GameManager.Instance.SetBossActive(true);
 
             Arenas.ShowBossArena(id, () =>
             {
@@ -92,7 +101,8 @@ namespace LastFrontier.Bosses
             _pendingBoss = null;
             ActiveBoss = boss;
             int lane = _world.Player != null ? _world.Player.CurrentLane : 1;
-            boss.Spawn(_world, lane);
+            // HP: индивидуальный множитель босса × рост текущей колоды (§3.3).
+            boss.Spawn(_world, lane, _deck.HpGrowthFactor);
             boss.Died += OnBossDied;
             BossEvents.RaiseBossSpawned(boss);
         }
@@ -101,6 +111,11 @@ namespace LastFrontier.Bosses
         {
             boss.Died -= OnBossDied;
             if (ActiveBoss == boss) ActiveBoss = null;
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.SetBossActive(false);
+                GameManager.Instance.NotifyBossDefeated();
+            }
             // Победа: арена уходит в обратном порядке, улица возвращается.
             Arenas.ReturnToStreet();
         }
@@ -112,6 +127,7 @@ namespace LastFrontier.Bosses
             _summonInProgress = false;
             _pendingBoss = null;
             if (ActiveBoss != null) { ActiveBoss.Despawn(); ActiveBoss = null; }
+            if (GameManager.Instance != null) GameManager.Instance.SetBossActive(false);
             Arenas.ForceResetToStreet();
             _deck?.Reset();
             _cycleT = 0f;
@@ -142,6 +158,48 @@ namespace LastFrontier.Bosses
                     _bossSpawnedThisCycle = true; // один босс на цикл, даже если вызов не удался
                     Summon(_deck.DrawNext());
                 }
+            }
+
+            PublishBtsPhase(inWindow);
+        }
+
+        // ---------- Публикация фазы БТС (HUD + звук) ----------
+
+        BtsPhase _lastPhase = (BtsPhase)(-1);
+
+        /// <summary>
+        /// Фаза цикла для GameUiEvents.BtsChanged. BossWarning — последние 5 с
+        /// перед моментом босса в окне (AudioDirector играет bts_warning на
+        /// переходе Wave→BossWarning; HUD показывает ⚠ с пульсацией 2 Гц).
+        /// Публикуем при смене фазы и раз в ~0.25 с для прогресса.
+        /// </summary>
+        void PublishBtsPhase(bool inWindow)
+        {
+            BtsPhase phase;
+            float progress;
+            if (BossFightInProgress)
+            {
+                phase = BtsPhase.BossActive;
+                progress = ActiveBoss.MaxHp > 0f ? 1f - Mathf.Clamp01(ActiveBoss.Hp / ActiveBoss.MaxHp) : 0f;
+            }
+            else if (!inWindow)
+            {
+                phase = BtsPhase.Wave;
+                progress = Mathf.Clamp01(_cycleT / Mathf.Max(1f, WavePhaseSeconds));
+            }
+            else
+            {
+                float windowT = _cycleT - WavePhaseSeconds;
+                progress = Mathf.Clamp01(windowT / Mathf.Max(1f, BossWindowSeconds));
+                bool warning = !_bossSpawnedThisCycle && !AnyBossActivity
+                               && windowT >= _bossAtInWindow - 5f && windowT < _bossAtInWindow;
+                phase = warning ? BtsPhase.BossWarning : BtsPhase.BossWindow;
+            }
+
+            if (phase != _lastPhase || Time.frameCount % 15 == 0)
+            {
+                _lastPhase = phase;
+                GameUiEvents.PublishBts(phase, progress);
             }
         }
     }

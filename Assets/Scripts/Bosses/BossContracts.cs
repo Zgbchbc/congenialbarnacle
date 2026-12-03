@@ -109,8 +109,11 @@ namespace LastFrontier.Bosses
         public static event Action ArenaReturnedToStreet;
         public static event Action<WeakPoint> WeakPointDestroyed;
         public static event Action GiantSpawned;
+        public static event Action GiantTelegraph;           // старт телеграфа броска машины (1.2 с): звук giant_lift — AudioDirector
         public static event Action GiantCarReleased;         // машина отпущена: зона видна весь полёт
         public static event Action GiantCarLanded;
+        public static event Action<Vector3> CanisterLaunched; // канистра Комбата покатилась: звук kombat_canister
+        public static event Action<Vector3> CanisterExploded; // канистра взорвалась: звук boom_canister
 
         internal static void RaiseBossSummoned(BossId id) => BossSummoned?.Invoke(id);
         internal static void RaiseBossSpawned(BossBase b) => BossSpawned?.Invoke(b);
@@ -120,7 +123,10 @@ namespace LastFrontier.Bosses
         internal static void RaiseArenaReturned() => ArenaReturnedToStreet?.Invoke();
         internal static void RaiseWeakPointDestroyed(WeakPoint wp) => WeakPointDestroyed?.Invoke(wp);
         internal static void RaiseGiantSpawned() => GiantSpawned?.Invoke();
+        internal static void RaiseGiantTelegraph() => GiantTelegraph?.Invoke();
         internal static void RaiseGiantCarReleased() => GiantCarReleased?.Invoke();
         internal static void RaiseGiantCarLanded() => GiantCarLanded?.Invoke();
+        internal static void RaiseCanisterLaunched(Vector3 pos) => CanisterLaunched?.Invoke(pos);
+        internal static void RaiseCanisterExploded(Vector3 pos) => CanisterExploded?.Invoke(pos);
     }
 }

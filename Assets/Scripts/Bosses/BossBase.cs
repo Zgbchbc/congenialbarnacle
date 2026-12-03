@@ -2,8 +2,12 @@
 // движение по линиям к рубежу, телеграфы, стан, регистрация слабых мест.
 // Конкретные атаки — в наследниках; здесь только общий каркас боя.
 //
-// Числа баланса (knowledge-base §5):
-//   HP = BaseZombieHp × HpMultiplier × (1 + 0.8 × число помощников)
+// Числа баланса (difficulty-spec §3.3, аудит баланса §3.2):
+//   HP = BaseZombieHp × SpecHpMultiplier × рост-колоды × (1 + 0.8 × число помощников)
+//   Множители боссов — ИНДИВИДУАЛЬНЫЕ, коридор 15–22 (Танцор 18, Сеятель 16,
+//   Фазан 15, Раздельщик 20, Главврач 18, Комбат 20, Молотобоец 22);
+//   креативная шкала ×100–150 из new-bosses-spec в код НЕ переносится.
+//   Рост по колодам БТС: 2-я колода ×1.15, 3-я и далее ×1.30 (BossDeck.HpGrowthFactor).
 //   Скорость = BaseZombieSpeed × SpeedMultiplier (боссы медленнее толпы).
 using System.Collections.Generic;
 using LastFrontier.Entities;
@@ -15,8 +19,17 @@ namespace LastFrontier.Bosses
     {
         [Header("Идентификация и баланс")]
         public BossId Id;
-        [Tooltip("HP в ×HP обычного зомби той же минуты.")]
-        public float HpMultiplier = 120f;
+        [Tooltip("Запасной HP-множитель (×HP обычного зомби той же минуты), если класс босса не задал SpecHpMultiplier.")]
+        public float HpMultiplier = 18f;
+
+        /// <summary>
+        /// Канонический HP-множитель босса по difficulty-spec §3.3. Каждый босс
+        /// переопределяет своим числом коридора 15–22; 0 = взять поле HpMultiplier.
+        /// </summary>
+        protected virtual float SpecHpMultiplier => 0f;
+
+        /// <summary>Действующий множитель HP: спековый класса, иначе поле.</summary>
+        public float EffectiveHpMultiplier => SpecHpMultiplier > 0f ? SpecHpMultiplier : HpMultiplier;
         [Tooltip("Скорость в долях скорости обычного зомби (1.14 м/с).")]
         public float SpeedMultiplier = 0.6f;
         [Tooltip("Рост модели, м (для справки аниматору/масштаба).")]
@@ -49,12 +62,13 @@ namespace LastFrontier.Bosses
 
         // ---------- Жизненный цикл ----------
 
-        /// <summary>Материализация в конце подъёма арены. Вызывает BossManager.</summary>
-        public virtual void Spawn(IBossWorld world, int startLane)
+        /// <summary>Материализация в конце подъёма арены. Вызывает BossManager.
+        /// hpScale — рост множителя по колодам БТС (difficulty-spec §3.3).</summary>
+        public virtual void Spawn(IBossWorld world, int startLane, float hpScale = 1f)
         {
             World = world;
             Lane = Mathf.Clamp(startLane, 0, world.LaneCount - 1);
-            MaxHp = world.BaseZombieHp * HpMultiplier * (1f + 0.8f * world.HelperCount);
+            MaxHp = world.BaseZombieHp * EffectiveHpMultiplier * hpScale * (1f + 0.8f * world.HelperCount);
             Hp = MaxHp;
             InPhase2 = false;
             _stunTimer = 0f;

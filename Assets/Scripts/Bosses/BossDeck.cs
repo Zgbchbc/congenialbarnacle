@@ -18,6 +18,15 @@ namespace LastFrontier.Bosses
         readonly System.Random _rng;
         BossId? _lastDrawn;
 
+        /// <summary>Номер текущей колоды в забеге (1 — первая). Растёт при каждом полном проходе колоды.</summary>
+        public int DeckCycle { get; private set; } = 1;
+
+        /// <summary>
+        /// Рост HP-множителей боссов по колодам (difficulty-spec §3.3):
+        /// 1-я колода ×1.00, 2-я ×1.15, 3-я и далее ×1.30.
+        /// </summary>
+        public float HpGrowthFactor => DeckCycle <= 1 ? 1f : DeckCycle == 2 ? 1.15f : 1.30f;
+
         public BossDeck(int seed = 0)
         {
             _rng = seed != 0 ? new System.Random(seed) : new System.Random();
@@ -27,7 +36,7 @@ namespace LastFrontier.Bosses
         /// <summary>Следующий босс цикла БТС.</summary>
         public BossId DrawNext()
         {
-            if (_bag.Count == 0) Refill();
+            if (_bag.Count == 0) { Refill(); DeckCycle++; }
             BossId id = _bag[_bag.Count - 1];
             _bag.RemoveAt(_bag.Count - 1);
             _lastDrawn = id;
@@ -55,10 +64,11 @@ namespace LastFrontier.Bosses
             }
         }
 
-        /// <summary>Сброс на новый забег: свежая колода, история повторов очищена.</summary>
+        /// <summary>Сброс на новый забег: свежая колода, история повторов очищена, счётчик колод — в 1.</summary>
         public void Reset()
         {
             _lastDrawn = null;
+            DeckCycle = 1;
             Refill();
         }
     }
