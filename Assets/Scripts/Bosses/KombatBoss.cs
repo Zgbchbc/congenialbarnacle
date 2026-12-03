@@ -13,6 +13,9 @@ namespace LastFrontier.Bosses
 {
     public class KombatBoss : BossBase
     {
+        /// <summary>HP-множитель по difficulty-spec §3.3: Комбат ×20 (аудит баланса §3.2).</summary>
+        protected override float SpecHpMultiplier => 20f;
+
         [Header("Комбат")]
         public float AxeTelegraphSeconds = 0.8f;
         public float CanisterTelegraphSeconds = 0.7f;
@@ -200,6 +203,7 @@ namespace LastFrontier.Bosses
         {
             _world = world; _lane = lane; _owner = owner; _alive = true;
             _maxHp = Hp;
+            BossEvents.RaiseCanisterLaunched(transform.position); // звук катящейся канистры — AudioDirector
         }
 
         public void TakeDamage(float amount, DamageKind kind, GameObject source)
@@ -223,6 +227,7 @@ namespace LastFrontier.Bosses
         {
             if (!_alive) return;
             _alive = false;
+            BossEvents.RaiseCanisterExploded(transform.position); // звук boom_canister — AudioDirector
             // Вспышка бьёт зомби вокруг — канистра косвенно помогает игроку (спека).
             foreach (var z in _world.ZombiesInRadius(transform.position, ExplosionRadius))
                 if (!z.IsBoss) z.TakeDamage(ZombieExplosionDamage, DamageKind.Fire, gameObject);

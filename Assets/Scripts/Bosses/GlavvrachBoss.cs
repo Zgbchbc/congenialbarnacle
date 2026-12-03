@@ -14,6 +14,9 @@ namespace LastFrontier.Bosses
 {
     public class GlavvrachBoss : BossBase
     {
+        /// <summary>HP-множитель по difficulty-spec §3.3: Главврач ×18 (аудит баланса §3.2).</summary>
+        protected override float SpecHpMultiplier => 18f;
+
         [Header("Главврач")]
         [Tooltip("Сколько трупы лежат в его бою (обычно ~2 с) — часть механики арены боя.")]
         public float CorpseLingerSeconds = 10f;

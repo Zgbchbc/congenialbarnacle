@@ -11,6 +11,9 @@ namespace LastFrontier.Bosses
 {
     public class SowerBoss : BossBase
     {
+        /// <summary>HP-множитель по difficulty-spec §3.3: Сеятель ×16 (аудит баланса §3.2).</summary>
+        protected override float SpecHpMultiplier => 16f;
+
         [Header("Сеятель")]
         [Tooltip("Цикл посева, с.")]
         public float SowCycleSeconds = 3.2f;

@@ -10,6 +10,9 @@ namespace LastFrontier.Bosses
 {
     public class HammerBoss : BossBase
     {
+        /// <summary>HP-множитель по difficulty-spec §3.3: Молотобоец ×22 (аудит баланса §3.2).</summary>
+        protected override float SpecHpMultiplier => 22f;
+
         [Header("Молотобоец")]
         [Tooltip("Полный slam-цикл, с.")]
         public float SlamCycleSeconds = 2.6f;

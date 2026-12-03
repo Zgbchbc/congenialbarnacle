@@ -13,6 +13,9 @@ namespace LastFrontier.Bosses
 {
     public class RazdelshchikBoss : BossBase
     {
+        /// <summary>HP-множитель по difficulty-spec §3.3: Раздельщик ×20 (аудит баланса §3.2).</summary>
+        protected override float SpecHpMultiplier => 20f;
+
         [Header("Раздельщик")]
         public float BaitCooldownPhase1 = 12f;
         public float BaitCooldownPhase2 = 9f;
