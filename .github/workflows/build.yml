@@ -1,0 +1,120 @@
+# «Последний рубеж» — облачная сборка Android APK (GameCI + GitHub Actions).
+# Игрок собирает игру БЕЗ компьютера: запуск вручную со смартфона
+# (Actions → Build Android APK → Run workflow) или автоматически при push в main.
+#
+# Требуемые секреты репозитория (Settings → Secrets and variables → Actions):
+#   UNITY_LICENSE            — полное содержимое файла .ulf (см. activation.yml и unity-cloud-build.md)
+#   UNITY_EMAIL              — e-mail аккаунта Unity
+#   UNITY_PASSWORD           — пароль аккаунта Unity
+#   ANDROID_KEYSTORE_BASE64  — keystore, закодированный в base64 (см. keystore.yml)
+#   ANDROID_KEYSTORE_PASS    — пароль хранилища ключей
+#   ANDROID_KEY_ALIAS        — алиас ключа (у нас: lastfrontier)
+#   ANDROID_KEY_ALIAS_PASS   — пароль ключа
+#
+# Настройки Android (IL2CPP, ARM64, SDK, ориентация, версия) задаёт не этот файл,
+# а Assets/Editor/CiBuild.cs — он вызывается через buildMethod и фиксирует
+# PlayerSettings перед каждой сборкой, поэтому руками в редакторе их можно не держать.
+
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      versionName:
+        description: "Версия игры (versionName), например 0.1.0"
+        required: false
+        default: "0.1.0"
+  push:
+    branches: [main]
+    # Не тратим минуты CI на правки документации и служебных файлов.
+    paths-ignore:
+      - "**.md"
+      - ".github/**"
+
+env:
+  UNITY_VERSION: "2022.3.50f1" # должна совпадать с ProjectSettings/ProjectVersion.txt
+  VERSION_NAME: ${{ github.event.inputs.versionName || '0.1.0' }}
+
+jobs:
+  build-android:
+    name: Build Android (IL2CPP / ARM64) 🎮
+    runs-on: ubuntu-latest
+    # Первая сборка с пустым Library может идти долго; последующие ускоряет кэш ниже.
+    timeout-minutes: 90
+    steps:
+      # 0) Ранняя проверка секретов: падаем за секунды с понятным текстом,
+      #    а не через полчаса внутри Unity. Значения секретов НЕ печатаются.
+      - name: Check required secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_ALIAS_PASS: ${{ secrets.ANDROID_KEY_ALIAS_PASS }}
+        run: |
+          missing=0
+          for v in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASS ANDROID_KEY_ALIAS ANDROID_KEY_ALIAS_PASS; do
+            if [ -z "${!v}" ]; then echo "::error::Секрет $v не задан. См. unity-cloud-build.md, разделы 3-5."; missing=1; fi
+          done
+          exit $missing
+
+      # 1) Код проекта. lfs: true — на будущее, когда появятся тяжёлые FBX/текстуры.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      # 2) Кэш Library: без него каждая сборка заново импортирует все ассеты.
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ env.UNITY_VERSION }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-${{ env.UNITY_VERSION }}-
+            Library-Android-
+
+      # 3) Сама сборка. CiBuild.BuildAndroid фиксирует PlayerSettings
+      #    (IL2CPP, только ARM64, minSdk 24, targetSdk 34, портрет, подпись берёт
+      #    из переменных окружения ниже) и собирает APK в build/Android/.
+      #    versionCode = номер запуска: всегда растёт, поэтому новый APK
+      #    ставится поверх старого без удаления и потери сохранений.
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          # CiBuild.cs читает подпись и версию из окружения:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_ALIAS_PASS: ${{ secrets.ANDROID_KEY_ALIAS_PASS }}
+          LF_VERSION_NAME: ${{ env.VERSION_NAME }}
+          LF_VERSION_CODE: ${{ github.run_number }}
+        with:
+          targetPlatform: Android
+          unityVersion: ${{ env.UNITY_VERSION }}
+          buildMethod: LastFrontier.Editor.CiBuild.BuildAndroid
+          allowDirtyBuild: true
+
+      # 4) APK — артефактом запуска: игрок скачивает его с телефона
+      #    (Actions → нужный запуск → Artifacts → LastFrontier-APK).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LastFrontier-APK-v${{ env.VERSION_NAME }}-${{ github.run_number }}
+          path: build/Android/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # 5) Лог сборки Unity — артефактом при падении, для разбора без ПК.
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-build-log-${{ github.run_number }}
+          path: |
+            build/Android/*.log
+            ~/.config/unity3d/Editor.log
+          if-no-files-found: ignore
+          retention-days: 7
