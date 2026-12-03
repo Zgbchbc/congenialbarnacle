@@ -1,0 +1,32 @@
+# Одноразовый workflow: получить файл запроса активации Unity (.alf) БЕЗ компьютера.
+# Запуск: Actions → Acquire Unity License → Run workflow (всё делается с телефона).
+# Дальше по шагам из unity-cloud-build.md, раздел 4:
+#   1) скачать артефакт этого запуска и достать Unity_v2022.3.50f1.alf из zip;
+#   2) на license.unity3d.com/manual загрузить .alf, войти в аккаунт Unity,
+#      выбрать Unity Personal Edition и скачать файл лицензии .ulf;
+#   3) содержимое .ulf целиком вставить в секрет репозитория UNITY_LICENSE,
+#      e-mail и пароль аккаунта — в UNITY_EMAIL и UNITY_PASSWORD.
+# После успешной активации этот workflow можно удалить.
+
+name: Acquire Unity License
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  activation:
+    name: Request manual activation file 🔑
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request manual activation file
+        id: getManualLicenseFile
+        uses: game-ci/unity-request-activation-file@v2
+        with:
+          unityVersion: "2022.3.50f1" # совпадает с ProjectSettings/ProjectVersion.txt
+
+      - name: Expose as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Unity_v${{ steps.getManualLicenseFile.outputs.unityVersion }}.alf
+          path: ${{ steps.getManualLicenseFile.outputs.filePath }}
+          retention-days: 7
