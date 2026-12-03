@@ -151,7 +151,8 @@ namespace LastFrontier.Entities
             Kind = kind;
             _spawnLane = lane;
             _missingArms = RollMissingArms(kind);
-            // HP безруких ×0.5 (difficulty-spec §0); RunDirector множитель типа уже применил.
+            // HP безруких ×0.5 (difficulty-spec §0); RunDirector применил множитель
+            // типа из ZDEF (ZombieStats.HpMultiplier) — здесь тип повторно НЕ трогаем.
             MaxHp = CurrentHp = _missingArms > 0 ? hp * 0.5f : hp;
             _baseSpeed = speed;
             _individualFactor = UnityEngine.Random.Range(0.9f, 1.1f);
@@ -426,15 +427,21 @@ namespace LastFrontier.Entities
 
         private float KindSpeed(float speedMul)
         {
-            float s = _baseSpeed * ZombieStats.SpeedMultiplier(Kind)
-                      * _individualFactor * speedMul;
             if (Kind == CoreKind.Giant)
             {
-                // RunDirector уже дал Гиганту относительные 0.45 от базы кривой
-                // (~0.5 м/с с машиной) — ZDEF-множитель повторно не применяем.
-                s = _baseSpeed * _individualFactor * speedMul;
+                // Гигант: скорость АБСОЛЮТНАЯ — RunDirector передал 0.50 м/с
+                // «с машиной» (спека специалиста по зомби, как в Bosses.GiantZombie).
+                // Ни кривая толпы, ни ×0.82, ни индивидуальный разброс на него
+                // не действуют; действуют только статусные модификаторы speedMul.
+                return _baseSpeed * speedMul;
             }
-            return s;
+            // Толпа: база кривой × тип (ZDEF) × ГЛОБАЛЬНЫЙ 0.82 (difficulty-spec §0:
+            // фактическая скорость особи = база × тип × 0.82 × rand(0.9–1.1)) × разброс.
+            // Коэффициент 0.82 раньше жил только в неиспользуемом Combat-пути —
+            // толпа была на ~22% быстрее расчётной модели (аудит баланса §2.3).
+            return _baseSpeed * ZombieStats.SpeedMultiplier(Kind)
+                   * CombatConfig.ZombieSpeedGlobalFactor
+                   * _individualFactor * speedMul;
         }
 
         private void TickAdvanceOrChase(float dt, bool stopped, float speedMul)

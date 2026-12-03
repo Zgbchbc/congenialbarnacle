@@ -30,10 +30,19 @@ namespace LastFrontier.Weapons
     {
         private static readonly List<IWeaponTarget> Buffer = new List<IWeaponTarget>(32);
 
+        /// <summary>
+        /// Взрыв канонического оружейного стека: позиция, ствол-источник.
+        /// Подписчик — AudioDirector (boom_rocket/boom_mortar/boom_peklo).
+        /// Раньше взрывы ничего не публиковали — «Комета»/«Ступа»/«Пекло»
+        /// взрывались в тишине (ревью AV §1.2, главный пробел №1).
+        /// </summary>
+        public static event System.Action<Vector3, WeaponId> Exploded;
+
         public static void Explode(Vector3 center, float damage, float fullRadius, float maxRadius,
             WeaponId source, in WeaponFireContext ctx, IWeaponTarget exclude = null)
         {
             if (damage <= 0f || maxRadius <= 0f) return;
+            Exploded?.Invoke(center, source);
             TargetRegistry.QueryRadius(center, maxRadius, Buffer);
             for (int i = 0; i < Buffer.Count; i++)
             {
@@ -57,6 +66,7 @@ namespace LastFrontier.Weapons
             WeaponId source, in WeaponFireContext ctx)
         {
             if (damage <= 0f || radius <= 0f) return;
+            Exploded?.Invoke(center, source);
             TargetRegistry.QueryRadius(center, radius, Buffer);
             for (int i = 0; i < Buffer.Count; i++)
             {
