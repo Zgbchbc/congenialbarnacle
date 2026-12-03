@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 848400056ebe1016621b70506103f91a, type: 3}
+  m_Name: GameConfig
+  m_EditorClassIdentifier: 
+  LaneX:
+  - -2.3
+  - 0
+  - 2.3
+  HeroZ: 6.2
+  ZombieSpawnZ: -17
+  FieldFarZ: -20
+  WavePhaseSeconds: 50
+  BossWindowSeconds: 50
+  BossMaterializeDelay: 1.3
+  ZombieBaseHp: 30
+  ZombieBaseSpeed: 1.14
+  ZombieSpeedGrowthPerMinute: 0.132
+  ZombieSpeedGrowthCap: 0.78
+  HpGrowthEarly: 0.22
+  HpGrowthLate: 0.12
+  HpGrowthKneeMinutes: 5
+  BossHelperHpFactor: 0.8
+  ProjectilePoolCap: 90
+  ParticlePoolCap: 130
