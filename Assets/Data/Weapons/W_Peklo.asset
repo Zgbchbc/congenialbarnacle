@@ -1,0 +1,84 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a22258cb9b50206dac03cc55b91dc64b, type: 3}
+  m_Name: W_Peklo
+  m_EditorClassIdentifier: 
+  Id: 20
+  DisplayName: "Термобарика «Пекло»"
+  Tier: 2
+  Mechanic: 11
+  Damage: 55
+  FireRate: 0.6
+  MagazineSize: 4
+  ReloadTime: 3
+  ProjectilesPerShot: 1
+  Falloff: 3
+  MaxRange: 0
+  FullRange: 0
+  SpreadMidMissChance: 0
+  SpreadFarMissChance: 0
+  ProjectileSpeed: 34
+  PelletCountNear: 0
+  PelletDamageNear: 0
+  PelletCountMid: 0
+  PelletDamageMid: 0
+  PelletCountFar: 0
+  PelletDamageFar: 0
+  ExplosionDamage: 0
+  ExplosionFullRadius: 0
+  ExplosionMaxRadius: 0
+  BurnDps: 0
+  BurnDuration: 0
+  PoisonDps: 0
+  PoisonDuration: 0
+  SlowPercent: 0
+  SlowDuration: 0
+  ChainCount: 0
+  ChainDamageFactor: 0
+  ChainRange: 0
+  FrostSlowPerStack: 0
+  FrostMaxStacks: 0
+  FreezeDuration: 0
+  FrostStackDecayTime: 0
+  FocusEveryNHit: 0
+  FocusBonusDamage: 0
+  Pierce: 0
+  RicochetMaxHits: 0
+  RicochetDamageFactors: []
+  RicochetRange: 0
+  UnarmedDamageFactor: 0
+  ArmAfterFieldFraction: 0
+  ProjectileGravity: 0
+  TelegraphTime: 0
+  HeatCapacity: 0
+  CooldownTime: 0
+  ChargeRatePerSecond: 0
+  ChargeMax: 0
+  KnockbackDistance: 0
+  KnockbackFattyDistance: 0
+  CollisionDamage: 0
+  CollisionStaggerTime: 0
+  BossDamageFactor: 0
+  NetRadius: 0
+  NetDeployRange: 0
+  NetImmobilizeDuration: 0
+  NetFattyImmobilizeDuration: 0
+  NetFattyPullDistance: 0
+  NetPullDuration: 0
+  NetBossSlowPercent: 0
+  CloudRadius: 2.4
+  CloudLifetime: 3
+  SubPellets: 0
+  SubPelletDamage: 0
+  SubCharges: 0
+  SubReloadTime: 0
+  SubTriggerRange: 0
