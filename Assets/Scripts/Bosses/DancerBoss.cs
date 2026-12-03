@@ -10,6 +10,9 @@ namespace LastFrontier.Bosses
 {
     public class DancerBoss : BossBase
     {
+        /// <summary>HP-множитель по difficulty-spec §3.3: Танцор ×18 (аудит баланса §3.2).</summary>
+        protected override float SpecHpMultiplier => 18f;
+
         [Header("Танцор")]
         [Tooltip("Ритм танца, BPM.")]
         public float DanceBpm = 120f;

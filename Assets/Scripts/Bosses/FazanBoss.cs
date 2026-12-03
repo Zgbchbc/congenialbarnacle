@@ -14,6 +14,9 @@ namespace LastFrontier.Bosses
 {
     public class FazanBoss : BossBase
     {
+        /// <summary>HP-множитель по difficulty-spec §3.3: Фазан ×15 (аудит баланса §3.2).</summary>
+        protected override float SpecHpMultiplier => 15f;
+
         [Header("Фазан")]
         public float CurtainTelegraphSeconds = 0.9f;
         public float CurtainDurationPhase1 = 5f;

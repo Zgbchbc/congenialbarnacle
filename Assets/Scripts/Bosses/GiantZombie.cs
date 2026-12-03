@@ -9,6 +9,7 @@
 // сеть — только замедление 50% на 1.0 с, заморозка 0.35 с вместо 0.7.
 using System.Collections;
 using LastFrontier.Entities;
+using LastFrontier.UI;
 using UnityEngine;
 
 namespace LastFrontier.Bosses
@@ -23,7 +24,7 @@ namespace LastFrontier.Bosses
         public float ThrowTriggerDistance = 11f;     // бросок при дистанции 10–12 до рубежа
         public float TelegraphLiftSeconds = 0.45f;
         public float TelegraphSwingSeconds = 0.35f;
-        public float ThrowReleaseSeconds = 0.25f;    // суммарный телеграф 1.2 с вместе с подъёмом/замахом*
+        public float ThrowReleaseSeconds = 0.40f;    // суммарный телеграф ровно 1.2 с (0.45+0.35+0.40; было 1.05 — аудит поведения Н-6)
         public float RecoverySeconds = 0.5f;
         public float FlightSeconds = 0.85f;
         public float CarDamageToPlayer = 45f;
@@ -64,6 +65,7 @@ namespace LastFrontier.Bosses
         float _speedScale = 1f;
         float _speedScaleTimer;
         float _attackTimer;
+        GameObject _dangerZone; // красная зона: живёт от начала телеграфа до приземления машины
 
         public void Spawn(IBossWorld world, int lane)
         {
@@ -86,12 +88,17 @@ namespace LastFrontier.Bosses
             if (CarGroup != null) CarGroup.gameObject.SetActive(true);
             gameObject.SetActive(true);
             BossEvents.RaiseGiantSpawned();
+            // UI-предупреждение (GiantWarningView): раньше PublishGiant не вызывал НИКТО —
+            // фаза Telegraph до кольца телеграфа не доходила (аудит поведения §1.1).
+            GameUiEvents.PublishGiant(GiantPhase.Appeared);
         }
 
         public void Despawn()
         {
             _alive = false;
             StopAllCoroutines();
+            DestroyDangerZone();
+            GameUiEvents.PublishGiant(GiantPhase.None);
             gameObject.SetActive(false);
         }
 
@@ -171,14 +178,34 @@ namespace LastFrontier.Bosses
         {
             _throwing = true;
             _thrown = true;
-            // Телеграф 1.2 с: остановка и подъём (0.45) → замах назад (0.35) → бросок (0.25).
+            // Телеграф 1.2 с: остановка и подъём (0.45) → замах назад (0.35) → доводка (0.40).
             // Анимационные позы крутит аниматор по этим фазам; здесь — тайминги и логика.
-            yield return new WaitForSeconds(TelegraphLiftSeconds);
-            if (!_alive) yield break;
-            yield return new WaitForSeconds(TelegraphSwingSeconds);
-            if (!_alive) yield break;
-            yield return new WaitForSeconds(ThrowReleaseSeconds);
-            if (!_alive) yield break;
+            // СТАРТ телеграфа публикуется наружу: звук giant_lift (BossEvents.GiantTelegraph →
+            // AudioDirector) и кольцо обратного отсчёта UI (GiantPhase.Telegraph + тики).
+            BossEvents.RaiseGiantTelegraph();
+            GameUiEvents.PublishGiant(GiantPhase.Telegraph);
+            // Красная зона видна С НАЧАЛА телеграфа, а не только в полёте (отчёт
+            // игрока §1.5/§2.6): во время замаха зона следует за текущей позицией
+            // героя, в момент release — фиксируется на цели броска.
+            if (DangerZonePrefab != null && World.Player != null)
+            {
+                Vector3 p0 = World.Player.Position; p0.y = 0f;
+                _dangerZone = Instantiate(DangerZonePrefab, p0 + Vector3.up * 0.02f, Quaternion.identity);
+            }
+            float total = TelegraphLiftSeconds + TelegraphSwingSeconds + ThrowReleaseSeconds;
+            float elapsed = 0f;
+            while (elapsed < total)
+            {
+                if (!_alive) { DestroyDangerZone(); yield break; }
+                elapsed += Time.deltaTime;
+                GameUiEvents.PublishGiantTelegraph(1f - Mathf.Clamp01(elapsed / total));
+                if (_dangerZone != null && World.Player != null)
+                {
+                    Vector3 pz = World.Player.Position; pz.y = 0f;
+                    _dangerZone.transform.position = pz + Vector3.up * 0.02f;
+                }
+                yield return null;
+            }
 
             // RELEASE: цель — позиция героя именно сейчас. Смена линии после — полный уход из зоны.
             Vector3 target = World.Player != null ? World.Player.Position : transform.position + Vector3.forward * 10f;
@@ -187,17 +214,26 @@ namespace LastFrontier.Bosses
             HasCar = false;
             if (CarGroup != null) CarGroup.gameObject.SetActive(false);
             BossEvents.RaiseGiantCarReleased();
+            GameUiEvents.PublishGiant(GiantPhase.Thrown);
             StartCoroutine(CarFlightRoutine(from, target));
             yield return new WaitForSeconds(RecoverySeconds);
             _throwing = false;
         }
 
+        void DestroyDangerZone()
+        {
+            if (_dangerZone != null) Destroy(_dangerZone);
+            _dangerZone = null;
+        }
+
         IEnumerator CarFlightRoutine(Vector3 from, Vector3 target)
         {
-            // Красная зона по контуру кузова видна весь полёт.
-            GameObject zone = DangerZonePrefab != null
-                ? Instantiate(DangerZonePrefab, target + Vector3.up * 0.02f, Quaternion.identity)
-                : null;
+            // Красная зона живёт с начала телеграфа (ThrowRoutine); здесь только
+            // фиксируем её на цели release — она видна весь полёт до приземления.
+            GameObject zone = _dangerZone;
+            if (zone != null) zone.transform.position = target + Vector3.up * 0.02f;
+            else if (DangerZonePrefab != null)
+                zone = _dangerZone = Instantiate(DangerZonePrefab, target + Vector3.up * 0.02f, Quaternion.identity);
             GameObject carView = CarWreckPrefab != null
                 ? Instantiate(CarWreckPrefab, from, Quaternion.identity)
                 : null;
@@ -219,15 +255,18 @@ namespace LastFrontier.Bosses
             }
 
             if (zone != null) Destroy(zone);
+            if (_dangerZone == zone) _dangerZone = null;
             BossEvents.RaiseGiantCarLanded();
 
-            // Поражение зоны: одна линия + края соседних на 0.3 (половина ширины кузова 1.75/2 ≈ 0.9 от центра линии цели).
+            // Поражение зоны — СТРОГО по видимому кузову 4.5×1.75 (отчёт игрока
+            // §2.6: «картинка = правда»). Раньше было |x|≤1.15 (до середины соседних
+            // линий при шаге 2.3) и |z|≤2.4 — шире машины, наказание за правильную игру.
             if (World != null)
             {
                 if (World.Player != null && World.Player.IsAlive)
                 {
                     Vector3 pp = World.Player.Position;
-                    if (Mathf.Abs(pp.x - target.x) <= 1.15f && Mathf.Abs(pp.z - target.z) <= 2.4f)
+                    if (Mathf.Abs(pp.x - target.x) <= 0.875f && Mathf.Abs(pp.z - target.z) <= 2.25f)
                         World.Player.TakeFlatDamage(CarDamageToPlayer, gameObject);
                 }
                 var victims = World.ZombiesInRadius(target, 2.3f);
@@ -253,6 +292,8 @@ namespace LastFrontier.Bosses
             if (!_alive) return;
             _alive = false;
             StopAllCoroutines();
+            DestroyDangerZone();
+            GameUiEvents.PublishGiant(GiantPhase.None);
             if (withCar && CarGroup != null)
             {
                 // Смерть до броска: машина падает вертикально за спину, БЕЗ урона по площади.
@@ -318,8 +359,10 @@ namespace LastFrontier.Bosses
     }
 
     /// <summary>
-    /// Спавн Гиганта (спека §2.8): не раньше 90 с забега, в среднем 1 на 35–50 с,
-    /// максимум 1 живой, никогда при активном боссе или идущем вызове босса.
+    /// Спавн Гиганта (спека §2.8 + difficulty-spec): не раньше 270 с (4:30) забега,
+    /// в среднем 1 на 35–50 с, максимум 1 живой, никогда при активном боссе или
+    /// идущем вызове босса. ЭТО ЕДИНЫЙ путь спавна Гиганта в игре: дублирующий
+    /// таймер в Core.RunDirector удалён интегратором (аудит баланса §3.4).
     /// Линия спавна — текущая линия героя. За 1 с — предупреждение (тяжёлые шаги/тряска).
     /// </summary>
     [DisallowMultipleComponent]
@@ -327,7 +370,7 @@ namespace LastFrontier.Bosses
     {
         public GiantZombie GiantPrefab;
         public BossManager Bosses;
-        public float FirstSpawnAt = 90f;
+        public float FirstSpawnAt = 270f;
         public float IntervalMin = 35f;
         public float IntervalMax = 50f;
         public float WarningSeconds = 1f;
