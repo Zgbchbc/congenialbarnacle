@@ -1,0 +1,480 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LastFrontier.Weapons
+{
+    /// <summary>
+    /// Стрельба одного стрелка (герой или помощник) в Unity.
+    /// Игрок только целится — огонь, перезарядка и подствольник «Ключа»
+    /// автоматические (железное правило №3, balance-spec §0.1).
+    /// У каждого стрелка свой WeaponInstance: помощники перезаряжаются
+    /// и держат облака независимо от героя.
+    ///
+    /// Как подключить: повесить на героя/помощника, задать Muzzle (и Muzzle2
+    /// для «Ключа»), префабы снаряда/облака/сети и стартовый WeaponData.
+    /// Прицел — направление Muzzle.forward. Смену линии прицела сообщать
+    /// через NotifyAimChanged() (сброс заряда «Иглы»).
+    /// Получение ствола игрой: Equip(data) + WeaponCollection.RegisterCollected.
+    /// </summary>
+    public sealed class WeaponController : MonoBehaviour
+    {
+        [Header("Ссылки")]
+        public Transform Muzzle;
+        [Tooltip("Вторая точка выстрела: подствольник «Ключа» / второй револьвер")]
+        public Transform Muzzle2;
+        public WeaponProjectile ProjectilePrefab;
+        public PekloCloud CloudPrefab;
+        public NetEffect NetPrefab;
+        public LayerMask TargetMask = ~0;
+
+        [Header("Состояние")]
+        public WeaponData StartWeapon;
+        [Tooltip("Бонус скорости атаки от ворот/панели: масштабирует темп и перезарядку")]
+        public float AttackSpeedMultiplier = 1f;
+        [Tooltip("Бонус урона от ворот/панели (кап ×3 — на стороне игры)")]
+        public float DamageMultiplier = 1f;
+        [Tooltip("Авто-огонь: ствол стреляет сам, пока есть состояние боя")]
+        public bool AutoFire = true;
+
+        public WeaponInstance Instance { get; private set; }
+        public WeaponData CurrentWeapon => Instance != null ? Instance.Data : null;
+        public Vector3 MuzzlePosition => Muzzle != null ? Muzzle.position : transform.position;
+
+        public event Action<WeaponData> OnEquipped;
+        public event Action OnShotFired;
+        public event Action OnReloadStarted;
+        /// <summary>Визуал луча «Иглы»: от дула до конца линии (1 переиспользуемый меш — на стороне визуала).</summary>
+        public event Action<Vector3, Vector3> OnBeamFired;
+        /// <summary>Телеграф «Ступы»: точка и радиус полного урона за TelegraphTime до удара.</summary>
+        public event Action<Vector3, float, float> OnMortarTelegraph;
+
+        private float _fireTimer;
+        private float _streamTickTimer;
+
+        // Пулы: снаряды, облака «Пекла», сети (по одному переиспользуемому на стрелка хватает, пул — с запасом).
+        private readonly Queue<WeaponProjectile> _projectilePool = new Queue<WeaponProjectile>();
+        private readonly Queue<PekloCloud> _cloudPool = new Queue<PekloCloud>();
+        private readonly Queue<NetEffect> _netPool = new Queue<NetEffect>();
+
+        // Ожидающие удары «Ступы» (мина уже в воздухе, телеграф идёт).
+        private struct PendingMortar
+        {
+            public Vector3 Point;
+            public float Timer;
+            public WeaponData Data; // данные «Ступы» на момент выстрела (ствол могли сменить)
+        }
+        private readonly List<PendingMortar> _pendingMortars = new List<PendingMortar>();
+        private readonly List<IWeaponTarget> _queryBuffer = new List<IWeaponTarget>(32);
+
+        private WeaponFireContext FireContext => new WeaponFireContext
+        {
+            DamageMultiplier = DamageMultiplier,
+            Shooter = this
+        };
+
+        private void Awake()
+        {
+            Instance = new WeaponInstance();
+            if (StartWeapon != null)
+                Equip(StartWeapon);
+        }
+
+        /// <summary>Выдать ствол стрелку. Коллекцию забега ведёт игра через WeaponCollection.</summary>
+        public void Equip(WeaponData data)
+        {
+            if (data == null) return;
+            // Живое облако прежнего «Пекла» не должно пережить смену ствола.
+            if (Instance.ActiveCloud != null)
+            {
+                PekloCloud cloud = Instance.ActiveCloud;
+                Instance.ActiveCloud = null;
+                cloud.ForceClear();
+                ReleaseCloud(cloud);
+            }
+            Instance.Equip(data);
+            _fireTimer = 0f;
+            _streamTickTimer = 0f;
+            OnEquipped?.Invoke(data);
+        }
+
+        /// <summary>Смена линии прицела: заряд «Иглы» сгорает (balance-spec §2.16).</summary>
+        public void NotifyAimChanged() => Instance.NotifyAimChanged();
+
+        private void Update()
+        {
+            if (Instance.Data == null) return;
+            float dt = Time.deltaTime;
+            Instance.Tick(dt, AttackSpeedMultiplier);
+            TickMortars(dt);
+
+            if (!AutoFire)
+                return;
+
+            bool wasReloading = Instance.IsReloading;
+
+            switch (Instance.Data.Mechanic)
+            {
+                case WeaponMechanic.Stream:
+                    TickStream(dt);
+                    break;
+                case WeaponMechanic.Beam:
+                    TickBeam(dt);
+                    break;
+                default:
+                    TickProjectileWeapon(dt);
+                    break;
+            }
+
+            if (!wasReloading && Instance.IsReloading)
+                OnReloadStarted?.Invoke();
+        }
+
+        // ------------------------------------------------------------------
+        // Обычные стволы: темп, магазин, автоматическая перезарядка
+        // ------------------------------------------------------------------
+        private void TickProjectileWeapon(float dt)
+        {
+            if (!Instance.CanFire) return;
+            _fireTimer -= dt;
+            float interval = 1f / (Instance.Data.FireRate * Mathf.Max(0.01f, AttackSpeedMultiplier));
+            if (_fireTimer > 0f) return;
+            _fireTimer = Mathf.Max(_fireTimer + interval, 0f);
+
+            FireOnce();
+        }
+
+        private void FireOnce()
+        {
+            WeaponData data = Instance.Data;
+
+            if (data.Mechanic == WeaponMechanic.Mortar)
+            {
+                FireMortar();
+                Instance.ConsumeAmmo(1);
+                OnShotFired?.Invoke();
+                return;
+            }
+
+            if (data.Mechanic == WeaponMechanic.Thermobaric && Instance.HasLiveCloud)
+            {
+                // Второй выстрел «Пекла» — подрыв живого облака, снаряд не летит.
+                PekloCloud cloud = Instance.ActiveCloud;
+                Instance.ActiveCloud = null;
+                cloud.Detonate(FireContext);
+                ReleaseCloud(cloud);
+                Instance.ConsumeAmmo(1);
+                OnShotFired?.Invoke();
+                return;
+            }
+
+            Vector3 origin = MuzzlePosition;
+            Vector3 dir = Muzzle != null ? Muzzle.forward : transform.forward;
+
+            if (data.Falloff == FalloffProfile.Pellet)
+            {
+                // «Гром»: весь патрон (9 дробин) веером; сколько реально попадёт —
+                // решит зона дистанции при попадании (см. WeaponProjectile).
+                for (int i = 0; i < data.PelletCountNear; i++)
+                {
+                    WeaponProjectile p = GetProjectile();
+                    p.Launch(data, Instance, FireContext, this, origin,
+                        SpreadDirection(dir, 0.06f), pelletIndex: i);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < Mathf.Max(1, data.ProjectilesPerShot); i++)
+                {
+                    // Револьверы: второй ствол — из Muzzle2, если задан.
+                    Transform muzzle = (i == 1 && Muzzle2 != null) ? Muzzle2 : Muzzle;
+                    WeaponProjectile p = GetProjectile();
+                    p.Launch(data, Instance, FireContext, this,
+                        muzzle != null ? muzzle.position : origin,
+                        muzzle != null ? muzzle.forward : dir);
+                }
+            }
+
+            Instance.ConsumeAmmo(Mathf.Max(1, data.ProjectilesPerShot));
+            OnShotFired?.Invoke();
+
+            // «Ключ»: подствольник срабатывает САМ одновременно с выстрелом
+            // основного контура, если цель в ближней зоне и есть заряд.
+            if (data.Mechanic == WeaponMechanic.DualContour)
+                TryFireSubBarrel(dir);
+        }
+
+        private void TryFireSubBarrel(Vector3 dir)
+        {
+            WeaponData data = Instance.Data;
+            if (Instance.SubCharges <= 0 || Muzzle2 == null) return;
+
+            // Условие автозалпа: цель прицела в ближней зоне (≤8 юнитов).
+            if (!Physics.Raycast(Muzzle2.position, dir, out RaycastHit hit,
+                    data.SubTriggerRange, TargetMask, QueryTriggerInteraction.Collide))
+                return;
+            if (hit.collider.GetComponentInParent<IWeaponTarget>() == null)
+                return;
+            if (!Instance.TryConsumeSubCharge())
+                return;
+
+            for (int i = 0; i < data.SubPellets; i++)
+            {
+                WeaponProjectile p = GetProjectile();
+                p.Launch(data, Instance, FireContext, this, Muzzle2.position,
+                    SpreadDirection(Muzzle2.forward, 0.09f),
+                    pelletIndex: i, isSubBarrelPellet: true);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // «Ступа»: удар по самой плотной группе, телеграф 0,8 с
+        // ------------------------------------------------------------------
+        private void FireMortar()
+        {
+            Vector3 point = FindDensestGroupPoint();
+            _pendingMortars.Add(new PendingMortar
+            {
+                Point = point,
+                Timer = Instance.Data.TelegraphTime,
+                Data = Instance.Data
+            });
+            OnMortarTelegraph?.Invoke(point, Instance.Data.ExplosionFullRadius,
+                Instance.Data.TelegraphTime);
+        }
+
+        private Vector3 FindDensestGroupPoint()
+        {
+            // Кандидаты — позиции живых целей; лучшая = с максимумом соседей
+            // в радиусе полного урона. Миномёт бьёт вне линии прицела (§2.15).
+            Vector3 best = MuzzlePosition + (Muzzle != null ? Muzzle.forward : transform.forward) * 10f;
+            int bestCount = -1;
+            for (int i = 0; i < TargetRegistry.All.Count; i++)
+            {
+                IWeaponTarget candidate = TargetRegistry.All[i];
+                if (candidate == null || !candidate.IsAlive) continue;
+                TargetRegistry.QueryRadius(candidate.Position,
+                    Instance.Data.ExplosionFullRadius, _queryBuffer);
+                if (_queryBuffer.Count > bestCount)
+                {
+                    bestCount = _queryBuffer.Count;
+                    best = candidate.Position;
+                }
+            }
+            best.y = 0f;
+            return best;
+        }
+
+        private void TickMortars(float dt)
+        {
+            for (int i = _pendingMortars.Count - 1; i >= 0; i--)
+            {
+                PendingMortar m = _pendingMortars[i];
+                m.Timer -= dt;
+                if (m.Timer > 0f)
+                {
+                    _pendingMortars[i] = m;
+                    continue;
+                }
+                _pendingMortars.RemoveAt(i);
+                ExplosionUtility.Explode(m.Point, m.Data.ExplosionDamage,
+                    m.Data.ExplosionFullRadius, m.Data.ExplosionMaxRadius,
+                    WeaponId.Stupa, FireContext);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Потоки: «Факел» (10 тиков/с) и «Ржавчина» (5 тиков/с)
+        // ------------------------------------------------------------------
+        private void TickStream(float dt)
+        {
+            if (!Instance.CanFire) return;
+            _streamTickTimer -= dt;
+            float interval = 1f / (Instance.Data.FireRate * Mathf.Max(0.01f, AttackSpeedMultiplier));
+            if (_streamTickTimer > 0f) return;
+            _streamTickTimer = Mathf.Max(_streamTickTimer + interval, 0f);
+
+            WeaponData data = Instance.Data;
+            Vector3 origin = MuzzlePosition;
+            Vector3 forward = Muzzle != null ? Muzzle.forward : transform.forward;
+
+            TargetRegistry.QueryRadius(origin, data.MaxRange, _queryBuffer);
+            for (int i = 0; i < _queryBuffer.Count; i++)
+            {
+                IWeaponTarget t = _queryBuffer[i];
+                Vector3 to = t.Position - origin;
+                float dist = to.magnitude;
+                if (dist < 0.01f) continue;
+                // Конус струи ~±20°.
+                if (Vector3.Dot(forward, to / dist) < 0.94f) continue;
+                float factor = DamageFalloff.RangeFactor(data, dist);
+                if (factor <= 0f) continue;
+
+                bool crit = Random.value < DamageFalloff.CritChance;
+                float dmg = data.Damage * factor * DamageMultiplier;
+                if (crit) dmg *= DamageFalloff.CritFactor;
+                t.ReceiveHit(new HitContext
+                {
+                    SourceWeapon = data.Id,
+                    Damage = dmg,
+                    IsCritical = crit,
+                    BurnDps = data.BurnDps,
+                    BurnDuration = data.BurnDuration,
+                    PoisonDps = data.PoisonDps,
+                    PoisonDuration = data.PoisonDuration
+                });
+            }
+
+            Instance.ConsumeAmmo(1); // 1 тик = 1 единица запаса струи
+            OnShotFired?.Invoke();
+        }
+
+        // ------------------------------------------------------------------
+        // «Игла»: импульсный луч сквозь линию, заряд и перегрев
+        // ------------------------------------------------------------------
+        private void TickBeam(float dt)
+        {
+            WeaponData data = Instance.Data;
+            if (Instance.IsOverheated) return;
+
+            _fireTimer -= dt;
+            float interval = 1f / (data.FireRate * Mathf.Max(0.01f, AttackSpeedMultiplier));
+            if (_fireTimer > 0f) return;
+            _fireTimer = Mathf.Max(_fireTimer + interval, 0f);
+
+            Vector3 origin = MuzzlePosition;
+            Vector3 dir = Muzzle != null ? Muzzle.forward : transform.forward;
+
+            // Удержание линии огнём растит заряд (+10%/с до +30%).
+            Instance.AddCharge(interval);
+
+            int count = Physics.RaycastNonAlloc(origin, dir, BeamBuffer,
+                DamageFalloff.FieldLength, TargetMask, QueryTriggerInteraction.Collide);
+            Vector3 beamEnd = origin + dir * DamageFalloff.FieldLength;
+
+            // Попадания по возрастанию дистанции: луч пробивает всю линию.
+            for (int i = 0; i < count; i++)
+            {
+                for (int j = i + 1; j < count; j++)
+                    if (BeamBuffer[j].distance < BeamBuffer[i].distance)
+                        (BeamBuffer[i], BeamBuffer[j]) = (BeamBuffer[j], BeamBuffer[i]);
+            }
+            for (int i = 0; i < count; i++)
+            {
+                IWeaponTarget t = BeamBuffer[i].collider.GetComponentInParent<IWeaponTarget>();
+                if (t == null || !t.IsAlive) continue;
+                beamEnd = BeamBuffer[i].point;
+                float dist = Vector3.Distance(origin, t.Position);
+                DistanceZone zone = DamageFalloff.GetZone(dist);
+                float dmg = data.Damage
+                    * (1f + Instance.Charge)
+                    * DamageFalloff.ZoneMultiplier(data.Falloff, zone)
+                    * DamageMultiplier;
+                bool crit = Random.value < DamageFalloff.CritChance;
+                if (crit) dmg *= DamageFalloff.CritFactor;
+                t.ReceiveHit(HitContext.DamageOnly(data.Id, dmg, crit));
+            }
+            OnBeamFired?.Invoke(origin, beamEnd);
+
+            // Перегрев: 6 с суммарного огня → остывание 2,0 с (= перезарядка) и сброс заряда.
+            Instance.AddHeat(interval);
+            OnShotFired?.Invoke();
+        }
+
+        private static readonly RaycastHit[] BeamBuffer = new RaycastHit[32];
+
+        // ------------------------------------------------------------------
+        // Эффекты из снарядов: сеть и облако (пулы на стрелка)
+        // ------------------------------------------------------------------
+        public void DeployNet(Vector3 center, WeaponData data, in WeaponFireContext ctx)
+        {
+            NetEffect net = GetNet();
+            net.Deploy(center, data, ctx);
+        }
+
+        public void SpawnPekloCloud(Vector3 center, WeaponInstance ownerInstance)
+        {
+            PekloCloud cloud = GetCloud();
+            cloud.Activate(center, Instance.Data);
+            if (ownerInstance != null)
+            {
+                ownerInstance.ActiveCloud = cloud;
+                cloud.OnExpired -= HandleCloudExpired;
+                cloud.OnExpired += HandleCloudExpired;
+            }
+        }
+
+        private void HandleCloudExpired(PekloCloud cloud)
+        {
+            if (Instance.ActiveCloud == cloud)
+                Instance.ActiveCloud = null;
+            ReleaseCloud(cloud);
+        }
+
+        // ------------------------------------------------------------------
+        // Пулы
+        // ------------------------------------------------------------------
+        private WeaponProjectile GetProjectile()
+        {
+            while (_projectilePool.Count > 0)
+            {
+                WeaponProjectile p = _projectilePool.Dequeue();
+                if (p != null) return p;
+            }
+            WeaponProjectile created = Instantiate(ProjectilePrefab, transform);
+            created.gameObject.SetActive(false);
+            return created;
+        }
+
+        public void ReleaseProjectile(WeaponProjectile p)
+        {
+            if (p != null)
+                _projectilePool.Enqueue(p);
+        }
+
+        private PekloCloud GetCloud()
+        {
+            while (_cloudPool.Count > 0)
+            {
+                PekloCloud c = _cloudPool.Dequeue();
+                if (c != null) return c;
+            }
+            PekloCloud created = Instantiate(CloudPrefab, transform);
+            created.gameObject.SetActive(false);
+            return created;
+        }
+
+        public void ReleaseCloud(PekloCloud c)
+        {
+            if (c != null)
+                _cloudPool.Enqueue(c);
+        }
+
+        private NetEffect GetNet()
+        {
+            while (_netPool.Count > 0)
+            {
+                NetEffect n = _netPool.Dequeue();
+                if (n != null) return n;
+            }
+            NetEffect created = Instantiate(NetPrefab, transform);
+            created.Owner = this;
+            created.gameObject.SetActive(false);
+            return created;
+        }
+
+        public void ReleaseNet(NetEffect n)
+        {
+            if (n != null)
+                _netPool.Enqueue(n);
+        }
+
+        private static Vector3 SpreadDirection(Vector3 forward, float cone)
+        {
+            Vector3 dir = forward
+                + Vector3.right * UnityEngine.Random.Range(-cone, cone)
+                + Vector3.up * UnityEngine.Random.Range(-cone, cone);
+            return dir.normalized;
+        }
+    }
+}
