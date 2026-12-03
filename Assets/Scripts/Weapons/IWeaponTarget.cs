@@ -62,6 +62,49 @@ namespace LastFrontier.Weapons
     }
 
     /// <summary>
+    /// Маркер цели «только герой»: колонна и ворота. По дизайну v2 огонь по ним
+    /// ведёт только герой (в мёртвом Combat-стеке это была ветка IsHero у
+    /// Shooter: «прицел по колонне/воротам — темп и событие выстрела», а
+    /// помощники туда не стреляли вовсе). Снаряды помощников о такую цель
+    /// останавливаются как о стену — без урона.
+    /// </summary>
+    public interface IHeroOnlyTarget { }
+
+    /// <summary>Общее правило доступа к целям для всех путей урона Weapons.</summary>
+    public static class WeaponTargetRules
+    {
+        public static bool CanDamage(IWeaponTarget target, WeaponController shooter)
+            => !(target is IHeroOnlyTarget) || (shooter != null && shooter.IsHeroOwned);
+    }
+
+    /// <summary>
+    /// Реестр разрушаемых интерактивов (колонна/ворота) для механик, которые
+    /// ищут цели НЕ физическим рейкастом: потоки («Факел»/«Ржавчина») ходят по
+    /// реестру. В TargetRegistry интерактивы НЕ входят сознательно: иначе сеть
+    /// «Тенёт» стягивала бы колонну к центру, «Ступа» выбирала бы её как
+    /// «самую плотную группу», а взрывы по радиусу жгли бы ворота без прицела.
+    /// Интерактивы регистрируются сами (Awake/OnEnable на стороне Destruction).
+    /// </summary>
+    public static class DestructibleRegistry
+    {
+        public static readonly List<IWeaponTarget> All = new List<IWeaponTarget>(2);
+
+        public static void Register(IWeaponTarget target)
+        {
+            if (target != null && !All.Contains(target))
+                All.Add(target);
+        }
+
+        public static void Unregister(IWeaponTarget target)
+        {
+            if (target != null)
+                All.Remove(target);
+        }
+
+        public static void Clear() => All.Clear();
+    }
+
+    /// <summary>
     /// Реестр живых целей. Нужен механикам без физики: сеть (стяжка группы),
     /// «Ступа» (самая плотная группа), цепь «Искры», взрывы по радиусу,
     /// столкновения отброса «Якоря». Цели регистрируются при спавне

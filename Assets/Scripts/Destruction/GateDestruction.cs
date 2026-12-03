@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using LastFrontier.Audio;
+using LastFrontier.Weapons;
 using UnityEngine;
 
 namespace LastFrontier.Destruction
@@ -16,8 +17,16 @@ namespace LastFrontier.Destruction
     /// «дыхание» — одна пружина на группу, считается только в S3.
     /// Финал §6.2: створки+стойки+балка теряют жёсткость ОДНОВРЕМЕННО и падают вместе;
     /// замок едет вниз целым на своей створке и раскалывается ПОСЛЕДНИМ при ударе о землю.
+    ///
+    /// Цель оружейного стека (фикс блокера v2): реализует IWeaponTarget —
+    /// снаряды/луч/потоки живого стека Weapons находят ворота через
+    /// GetComponentInParent и бьют в ReceiveHit → ApplyHit. Раньше ApplyHit
+    /// не вызывал НИКТО: выстрелы по воротам просто гасли о коллайдеры мира.
+    /// IHeroOnlyTarget: по воротам работает только герой (дизайн v2).
+    /// В TargetRegistry ворота не входят (сеть/«Ступа»/взрывы по радиусу их
+    /// не трогают), для потоков регистрируются в DestructibleRegistry.
     /// </summary>
-    public class GateDestruction : MonoBehaviour
+    public class GateDestruction : MonoBehaviour, IWeaponTarget, IHeroOnlyTarget
     {
         [Header("Конструкция (§2.2 спеки): пивоты на петлях, балка — отдельный узел")]
         [SerializeField] private Transform gateGroup;      // вся группа: подъём из земли / «дыхание»
@@ -74,6 +83,46 @@ namespace LastFrontier.Destruction
             MaxHp = maxHp;
             Hp = maxHp;
             ResetVisualState();
+        }
+
+        // ================= Цель оружейного стека (IWeaponTarget) =================
+
+        public Vector3 Position => transform.position;
+        public bool IsAlive => !IsDestroyed && Hp > 0f;
+        bool IWeaponTarget.IsBoss => false;
+        bool IWeaponTarget.IsGiant => false;
+        bool IWeaponTarget.IsFatty => false;
+        bool IWeaponTarget.IsAirborne => false;
+
+        /// <summary>Попадание оружейного стека: только прямой урон контекста;
+        /// замедление/заморозка/ДоТ по конструкции не действуют. HitContext точки
+        /// попадания не несёт — ApplyHit получает центр ворот (перекос створок
+        /// при этом считается по одной стороне; косметика, не баланс).</summary>
+        public void ReceiveHit(in HitContext hit)
+        {
+            if (hit.Damage <= 0f) return;
+            ApplyHit(hit.Damage, transform.position.x, transform.position);
+        }
+
+        private void Awake()
+        {
+            EnsureHitCollider();
+            DestructibleRegistry.Register(this);
+        }
+
+        private void OnEnable() => DestructibleRegistry.Register(this);
+        private void OnDisable() => DestructibleRegistry.Unregister(this);
+        private void OnDestroy() => DestructibleRegistry.Unregister(this);
+
+        /// <summary>Снарядам нужен коллайдер на объекте: визуальные боксы ворот
+        /// коллайдеров не имеют (MaterialIntegration их сносит), поэтому хитбокс
+        /// ставит сам компонент — по габаритам конструкции §2.2 (2,9 × 2,6).</summary>
+        private void EnsureHitCollider()
+        {
+            if (GetComponent<Collider>() != null) return;
+            var box = gameObject.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, 1.3f, 0f);
+            box.size = new Vector3(2.9f, 2.6f, 0.4f);
         }
 
         private void ResetVisualState()

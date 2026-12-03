@@ -28,6 +28,8 @@ namespace LastFrontier.Entities
         [Header("Параметры")]
         public float MaxHp = CombatConfig.HeroMaxHpDefault;
         public float LaneMoveSpeed = 7f;
+        [Tooltip("Скорость разворота к объекту прицела (колонна/ворота), град/с")]
+        public float TurnSpeed = 540f;
 
         public float CurrentHp { get; private set; }
         public bool IsAlive { get { return CurrentHp > 0f; } }
@@ -43,6 +45,8 @@ namespace LastFrontier.Entities
         private void Awake()
         {
             Weapon = GetComponent<WeaponController>();
+            // Колонну/ворота поражает только герой (IHeroOnlyTarget, дизайн v2).
+            if (Weapon != null) Weapon.IsHeroOwned = true;
             CurrentHp = MaxHp;
             CurrentLane = 1;
         }
@@ -83,16 +87,20 @@ namespace LastFrontier.Entities
             return absorbed;
         }
 
+        private AimKind _lastAimKind = AimKind.Lane;
+
         private void Update()
         {
             if (!IsAlive) { Weapon.AutoFire = false; return; }
 
             int lane = CurrentLane;
             bool touching = false;
+            AimKind aimKind = AimKind.Lane;
             if (Aim != null)
             {
                 touching = Aim.IsTouching;
-                if (Aim.Current.Kind == AimKind.Lane)
+                aimKind = Aim.Current.Kind;
+                if (aimKind == AimKind.Lane)
                     lane = Aim.Current.Lane;
             }
 
@@ -101,11 +109,41 @@ namespace LastFrontier.Entities
                 CurrentLane = lane;
                 Weapon.NotifyAimChanged();
             }
+            else if (aimKind != _lastAimKind)
+            {
+                // Смена цели прицела линия ↔ колонна/ворота — тоже смена прицела
+                // для заряда «Иглы» (WeaponController.NotifyAimChanged).
+                Weapon.NotifyAimChanged();
+            }
+            _lastAimKind = aimKind;
 
             float targetX = Lanes != null ? Lanes.GetX(CurrentLane) : CombatConfig.LanesX[CurrentLane];
             Vector3 pos = transform.position;
             pos.x = Mathf.MoveTowards(pos.x, targetX, LaneMoveSpeed * Time.deltaTime);
             transform.position = pos;
+
+            // Разворот к цели прицела. Weapons стреляет по Muzzle.forward, а
+            // колонна (−3,8; z 3) и ворота (+3,8; z 3) стоят ПО БОКАМ от линий:
+            // без разворота снаряды физически летят мимо них вдоль −Z, и урон
+            // по ним не регистрируется вовсе. Линии — лицо −Z, как раньше;
+            // колонна/ворота — герой поворачивается к объекту AimController
+            // (его экранные зоны и есть прицел игрока). Помощники не
+            // поворачиваются: по колонне/воротам работает только герой.
+            float desiredYaw = 180f;
+            if (Aim != null && aimKind != AimKind.Lane)
+            {
+                Transform target = aimKind == AimKind.Column ? Aim.ColumnTarget : Aim.GatesTarget;
+                if (target != null)
+                {
+                    Vector3 to = target.position - transform.position;
+                    to.y = 0f;
+                    if (to.sqrMagnitude > 0.04f)
+                        desiredYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+                }
+            }
+            float yaw = Mathf.MoveTowardsAngle(transform.rotation.eulerAngles.y,
+                desiredYaw, TurnSpeed * Time.deltaTime);
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
             Weapon.AutoFire = CanShoot && touching;
         }
