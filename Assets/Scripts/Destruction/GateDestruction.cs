@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using LastFrontier.Audio;
 using UnityEngine;
 
 namespace LastFrontier.Destruction
@@ -119,6 +120,8 @@ namespace LastFrontier.Destruction
                 KickBreathingSpring();      // «дыхание»: упругий откат группы от удара
                 ShedShard(point);           // отваливающиеся детали с кулдауном 0,15 с
             }
+            // Звук попадания по замку/воротам (ревью AV §1.6: PlayLockHit существовал без вызывающих).
+            if (AudioDirector.I != null) AudioDirector.I.PlayLockHit(point);
             HitFeedback?.Invoke(point, Stage);
         }
 
@@ -223,6 +226,9 @@ namespace LastFrontier.Destruction
         {
             IsDestroyed = true;
             Destroyed?.Invoke();
+            // Звук финала: замок раскалывается + падение конструкции (ревью AV §1.6).
+            if (AudioDirector.I != null)
+                AudioDirector.I.PlayGateFall(gateGroup != null ? gateGroup.position : transform.position);
             if (beamNode != null && float.IsNaN(_beamHomeY)) _beamHomeY = beamNode.localPosition.y;
 
             // Все узлы начинают падение в одном кадре: включаем кинематику падения на пивотах.
@@ -306,6 +312,8 @@ namespace LastFrontier.Destruction
         /// прочность +15% задаёт геймплей (передаёт сюда новый MaxHp).</summary>
         public IEnumerator RaiseNewGate(float newMaxHp)
         {
+            if (AudioDirector.I != null)
+                AudioDirector.I.PlayGateRise(gateGroup != null ? gateGroup.position : transform.position);
             // Сброс узлов финала
             if (postLeftPivot != null) postLeftPivot.localRotation = Quaternion.identity;
             if (postRightPivot != null) postRightPivot.localRotation = Quaternion.identity;
