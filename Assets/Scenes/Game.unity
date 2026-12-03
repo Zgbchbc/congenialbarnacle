@@ -467,7 +467,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 200400}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f0faa4ff37bfe01c510f56f4a35eaff8, type: 3}
   m_Name: 
@@ -511,7 +511,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 200500}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fefc14e494db6b04417ced3eec097d40, type: 3}
   m_Name: 
@@ -525,6 +525,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 200601}
+  - component: {fileID: 200602}
   m_Layer: 0
   m_Name: Managers
   m_TagString: Untagged
@@ -1511,3 +1512,21 @@ MonoBehaviour:
   m_InputActionsPerSecond: 10
   m_RepeatDelay: 0.5
   m_ForceModuleActive: 0
+--- !u!114 &200602
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 200600}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f5af5c9415f4cc79a396ec085bd3e5d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  Column: {fileID: 200402}
+  Gate: {fileID: 200502}
+  Collection: {fileID: 201202}
+  Squad: {fileID: 0}
+  Game: {fileID: 0}
+  Aim: {fileID: 201102}
