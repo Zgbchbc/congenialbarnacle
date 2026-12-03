@@ -265,8 +265,10 @@ namespace LastFrontier.Audio
                 ch.Id = channelKey;
                 ch.Free = false;
                 ch.Reader = data => gen.Read(data, 1);
+                // В Unity 2022.3 PCMSetPositionCallback принимает только устаревшая
+                // перегрузка с параметром _3D (false = не 3D, spatialBlend задаётся на источнике).
                 var clip = AudioClip.Create("stream_" + streamId, StreamGeneratorBaseSampleRate,
-                                            1, StreamGeneratorBaseSampleRate, true, ch.Reader, OnSetPosition);
+                                            1, StreamGeneratorBaseSampleRate, false, true, ch.Reader, OnSetPosition);
                 ch.Src.clip = clip;
                 AudioMixerGroup group;
                 ch.Src.outputAudioMixerGroup = _groups != null && _groups.TryGetValue(bus, out group) ? group : null;
@@ -282,7 +284,7 @@ namespace LastFrontier.Audio
 
         const int StreamGeneratorBaseSampleRate = 22050;
 
-        static void OnSetPosition(AudioClip clip, int position) { }
+        static void OnSetPosition(int position) { }
 
         public void SetParam(string channelKey, float v)
         {

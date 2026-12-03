@@ -336,7 +336,7 @@ namespace LastFrontier.Weapons
             float factor = DamageFalloff.RangeFactor(data, dist);
             if (factor <= 0f) return;
 
-            bool crit = Random.value < DamageFalloff.CritChance;
+            bool crit = UnityEngine.Random.value < DamageFalloff.CritChance;
             float dmg = data.Damage * factor * DamageMultiplier;
             if (crit) dmg *= DamageFalloff.CritFactor;
             t.ReceiveHit(new HitContext
@@ -398,7 +398,7 @@ namespace LastFrontier.Weapons
                     * (1f + Instance.Charge)
                     * DamageFalloff.ZoneMultiplier(data.Falloff, zone)
                     * DamageMultiplier;
-                bool crit = Random.value < DamageFalloff.CritChance;
+                bool crit = UnityEngine.Random.value < DamageFalloff.CritChance;
                 if (crit) dmg *= DamageFalloff.CritFactor;
                 t.ReceiveHit(HitContext.DamageOnly(data.Id, dmg, crit));
             }
