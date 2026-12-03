@@ -1,0 +1,20 @@
+# Unity generated
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]serSettings/
+
+# IDE / OS
+.vs/
+.idea/
+*.csproj
+*.sln
+.DS_Store
+Thumbs.db
+
+# Local raw asset downloads (kept out of the repo by design)
+RawAssets/*
+!RawAssets/.gitkeep
