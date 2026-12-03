@@ -12,4 +12,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 758768017c3390721f47b91344a9f5e2, type: 3}
   m_Name: WeaponDatabase
   m_EditorClassIdentifier: 
-  Weapons: []
+  Weapons:
+  - {fileID: 11400000, guid: 60143b3120266825bc4cfe73134d91f5, type: 2}
+  - {fileID: 11400000, guid: ba58ac24e9629e057548b683076e3f5d, type: 2}
+  - {fileID: 11400000, guid: 064a4c431735086fa5b0d001d22cf1af, type: 2}
+  - {fileID: 11400000, guid: 8a0fe76353271cf23c8b46861dce61d6, type: 2}
+  - {fileID: 11400000, guid: 618aac9062563a8efe800b20889d7321, type: 2}
+  - {fileID: 11400000, guid: 36739e3e09bf185a8011530a25fcb09d, type: 2}
+  - {fileID: 11400000, guid: a7fe181695e60c1c32451c006779e15c, type: 2}
+  - {fileID: 11400000, guid: 58cfbf131177ec51a0a35c9629b2e56a, type: 2}
+  - {fileID: 11400000, guid: a9626aaf564c0dcae9e2b86fddf6fdab, type: 2}
+  - {fileID: 11400000, guid: 7c42299622d81d9edba4418ed6fcb93b, type: 2}
+  - {fileID: 11400000, guid: db30aea8da29258ecb88b3d84e4f1474, type: 2}
+  - {fileID: 11400000, guid: 85ceda92665be3c043ae3d7bbc9b81a4, type: 2}
+  - {fileID: 11400000, guid: eb4632976f234aeb1ea84d9ec6ebe6c6, type: 2}
+  - {fileID: 11400000, guid: 457b043ba0853acb60d3899ba5f8fcaa, type: 2}
+  - {fileID: 11400000, guid: 4da1fedd115cadb61c24aa870f93acec, type: 2}
+  - {fileID: 11400000, guid: af3c8ae9927ca1d829d46dad723c66f4, type: 2}
+  - {fileID: 11400000, guid: 4f7fae45fd6a35195f515902f85bcd3b, type: 2}
+  - {fileID: 11400000, guid: fb176a40c0d5af36b0869f437a4c04c1, type: 2}
+  - {fileID: 11400000, guid: 329ec170e7c5322f22c640ee541f606c, type: 2}
+  - {fileID: 11400000, guid: 015fead6d11ed96d7a88046d5cdd6a25, type: 2}
+  - {fileID: 11400000, guid: f29dab1687fb685c8913d2baa8cac10a, type: 2}
