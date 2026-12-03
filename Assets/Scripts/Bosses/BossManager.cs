@@ -1,0 +1,148 @@
+// Дирижёр боссов: цикл БТС, ручной вызов кнопками, материализация босса в конце
+// подъёма арены (~1.3 с после вызова), возврат улицы после победы.
+//
+// Цикл БТС (база знаний §5): 50 с обычной волны + окно 50 с, босс появляется в случайный
+// момент окна; один босс на цикл — если окно занято/пропущено, bossAt уезжает в следующий цикл.
+// Прерывание: новый вызов во время подъёма арены отменяет ожидающего босса (поколение),
+// арены дочищает ArenaManager — полуподнятой арены и «висячего» босса не остаётся.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LastFrontier.Bosses
+{
+    [DisallowMultipleComponent]
+    public class BossManager : MonoBehaviour
+    {
+        [Tooltip("Префабы/экземпляры боссов по одному на BossId (выключены до спавна).")]
+        public BossBase[] BossPrefabs;
+        public ArenaManager Arenas;
+
+        [Header("Цикл БТС")]
+        public float WavePhaseSeconds = 50f;
+        public float BossWindowSeconds = 50f;
+        [Tooltip("Задержка материализации босса после готовности арены, с (спека: ~1.3 с от вызова суммарно).")]
+        public float SpawnSettleSeconds = 0.2f;
+
+        public BossBase ActiveBoss { get; private set; }
+        public bool BossFightInProgress => ActiveBoss != null && ActiveBoss.IsAlive;
+        /// <summary>Идёт вызов: арена поднимается или босс уже в бою. Гиганту спавн запрещён во всех этих состояниях.</summary>
+        public bool AnyBossActivity => BossFightInProgress || _summonInProgress;
+
+        readonly Dictionary<BossId, BossBase> _byId = new Dictionary<BossId, BossBase>();
+        IBossWorld _world;
+        BossDeck _deck;
+        System.Random _rng = new System.Random();
+
+        float _cycleT;          // время внутри текущего 100-с цикла
+        float _bossAtInWindow;  // момент появления босса внутри окна текущего цикла
+        bool _bossSpawnedThisCycle;
+        bool _summonInProgress;
+        int _summonGeneration;
+        BossId? _pendingBoss;
+
+        public void Initialize(IBossWorld world)
+        {
+            _world = world;
+            _deck = new BossDeck();
+            _byId.Clear();
+            if (BossPrefabs != null)
+                foreach (var b in BossPrefabs)
+                    if (b != null) { _byId[b.Id] = b; b.gameObject.SetActive(false); }
+            _cycleT = 0f;
+            _bossSpawnedThisCycle = false;
+            _bossAtInWindow = RollBossMoment();
+        }
+
+        float RollBossMoment() => (float)(_rng.NextDouble() * BossWindowSeconds);
+
+        // ---------- Вызов ----------
+
+        /// <summary>Ручной вызов кнопкой (🎭 🔨 🌱 🚒 🥩 ⚡ 💉). Очередь БТС не сдвигает.</summary>
+        public void SummonManual(BossId id) => Summon(id);
+
+        /// <summary>Общий путь вызова: арена поднимается → босс материализуется в конце подъёма.</summary>
+        public void Summon(BossId id)
+        {
+            if (_world == null) return;
+            if (!_byId.TryGetValue(id, out var prefab) || prefab == null) return;
+
+            // Прерываем предыдущий бой/вызов честно: старый босс исчезает без «смерти»,
+            // арены принудительно гасит ArenaManager в начале нового перехода.
+            if (ActiveBoss != null) { ActiveBoss.Despawn(); ActiveBoss = null; }
+
+            int gen = ++_summonGeneration;
+            _summonInProgress = true;
+            _pendingBoss = id;
+            BossEvents.RaiseBossSummoned(id);
+
+            Arenas.ShowBossArena(id, () =>
+            {
+                if (gen != _summonGeneration) return; // вызов перебит другим — этот босс не появляется
+                StartCoroutine(SpawnAfterSettle(id, gen));
+            });
+        }
+
+        System.Collections.IEnumerator SpawnAfterSettle(BossId id, int gen)
+        {
+            if (SpawnSettleSeconds > 0f) yield return new WaitForSeconds(SpawnSettleSeconds);
+            if (gen != _summonGeneration) yield break;
+            if (!_byId.TryGetValue(id, out var boss) || boss == null) yield break;
+
+            _summonInProgress = false;
+            _pendingBoss = null;
+            ActiveBoss = boss;
+            int lane = _world.Player != null ? _world.Player.CurrentLane : 1;
+            boss.Spawn(_world, lane);
+            boss.Died += OnBossDied;
+            BossEvents.RaiseBossSpawned(boss);
+        }
+
+        void OnBossDied(BossBase boss)
+        {
+            boss.Died -= OnBossDied;
+            if (ActiveBoss == boss) ActiveBoss = null;
+            // Победа: арена уходит в обратном порядке, улица возвращается.
+            Arenas.ReturnToStreet();
+        }
+
+        /// <summary>Аварийная отмена всего (рестарт забега): босс убран, арены сброшены, цикл с нуля.</summary>
+        public void ResetAll()
+        {
+            _summonGeneration++;
+            _summonInProgress = false;
+            _pendingBoss = null;
+            if (ActiveBoss != null) { ActiveBoss.Despawn(); ActiveBoss = null; }
+            Arenas.ForceResetToStreet();
+            _deck?.Reset();
+            _cycleT = 0f;
+            _bossSpawnedThisCycle = false;
+            _bossAtInWindow = RollBossMoment();
+        }
+
+        // ---------- Цикл БТС ----------
+
+        void Update()
+        {
+            if (_world == null) return;
+            float cycleLen = WavePhaseSeconds + BossWindowSeconds;
+            _cycleT += Time.deltaTime;
+            if (_cycleT >= cycleLen)
+            {
+                _cycleT -= cycleLen;
+                _bossSpawnedThisCycle = false;
+                _bossAtInWindow = RollBossMoment();
+            }
+
+            bool inWindow = _cycleT >= WavePhaseSeconds;
+            if (inWindow && !_bossSpawnedThisCycle && !AnyBossActivity)
+            {
+                float windowT = _cycleT - WavePhaseSeconds;
+                if (windowT >= _bossAtInWindow)
+                {
+                    _bossSpawnedThisCycle = true; // один босс на цикл, даже если вызов не удался
+                    Summon(_deck.DrawNext());
+                }
+            }
+        }
+    }
+}
