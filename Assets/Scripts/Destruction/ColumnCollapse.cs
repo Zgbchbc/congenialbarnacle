@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using LastFrontier.Audio;
 using UnityEngine;
 
 namespace LastFrontier.Destruction
@@ -44,12 +45,36 @@ namespace LastFrontier.Destruction
         public bool IsCollapsed { get; private set; }
 
         /// <summary>
+        /// EXHAUSTED 21/21: колонна ушла окончательно до конца забега.
+        /// Ставит ColumnExhaustedLink по событию WeaponCollection.OnExhausted;
+        /// пока флаг взведён, RestoreColumn и Collapse — no-op (колонна не
+        /// возвращается и не может быть атакована/разрушена повторно).
+        /// Снимается при старте нового забега (тот же Link).
+        /// </summary>
+        public bool ExhaustedLock { get; set; }
+
+        private Vector3 _groupHome;
+        private bool _homeCached;
+
+        private void Awake()
+        {
+            CacheHome();
+        }
+
+        private void CacheHome()
+        {
+            if (_homeCached || columnGroup == null) return;
+            _groupHome = columnGroup.localPosition;
+            _homeCached = true;
+        }
+
+        /// <summary>
         /// Боевое разрушение. damageSideX — мировая x последних попаданий: развал идёт от нагруженной
         /// стороны к остальной; при неоднозначности — сторона игрока.
         /// </summary>
         public void Collapse(float damageSideX)
         {
-            if (IsCollapsed) return;
+            if (IsCollapsed || ExhaustedLock) return;
             IsCollapsed = true;
             StartCoroutine(CollapseRoutine(damageSideX));
         }
@@ -59,6 +84,8 @@ namespace LastFrontier.Destruction
             // 0,00: подсветка гаснет, merged-стенд скрывается, фрагменты активируются в тех же позициях
             if (showcaseGlow != null) showcaseGlow.enabled = false;
             Vector3 center = columnGroup != null ? columnGroup.position : transform.position;
+            // Звук развала — кульминация цикла награды (ревью AV §1.6: метод был без вызывающих).
+            if (AudioDirector.I != null) AudioDirector.I.PlayColumnCollapse(center);
             float dirX = Mathf.Sign(damageSideX - center.x); // сторона урона: -1 слева, +1 справа
             if (columnStatic != null) columnStatic.SetActive(false);
 
@@ -71,6 +98,7 @@ namespace LastFrontier.Destruction
             // --- Фаза B (0,10–0,50): полки наклоняются, фонд соскальзывает и падает;
             //     ствол-витрина взлетает к герою в начале фазы, до падения гнезда.
             WeaponLaunchStarted?.Invoke();
+            if (AudioDirector.I != null) AudioDirector.I.PlayWeaponFly(); // свист полёта ствола к герою
             SpawnShelvesAndCases(dirX);
             yield return new WaitForSeconds(0.20f);
 
@@ -166,6 +194,7 @@ namespace LastFrontier.Destruction
         /// <summary>EXHAUSTED 21/21: НЕ разрушение — подсветка гаснет, целая колонна уходит под землю (~0,6 с).</summary>
         public IEnumerator SinkExhausted()
         {
+            CacheHome();
             if (showcaseGlow != null) showcaseGlow.enabled = false;
             if (columnGroup == null) yield break;
             float t = 0f;
@@ -183,10 +212,15 @@ namespace LastFrontier.Destruction
             if (columnStatic != null) columnStatic.SetActive(false);
         }
 
-        /// <summary>Новая колонна после регенерации: вернуть группу и стенд, сбросить состояние.</summary>
+        /// <summary>Новая колонна после регенерации: вернуть группу и стенд, сбросить состояние.
+        /// При ExhaustedLock — no-op: при 21/21 колонна не возвращается до конца забега.
+        /// Позиция группы восстанавливается в домашнюю (SinkExhausted уводил её на −5,6).</summary>
         public void RestoreColumn()
         {
+            if (ExhaustedLock) return;
             IsCollapsed = false;
+            CacheHome();
+            if (columnGroup != null) columnGroup.localPosition = _groupHome;
             if (columnStatic != null) columnStatic.SetActive(true);
             if (showcaseGlow != null) showcaseGlow.enabled = true;
         }
