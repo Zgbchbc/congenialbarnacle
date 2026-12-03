@@ -8,10 +8,16 @@ using LastFrontier.Save;
 namespace LastFrontier.Core
 {
     /// <summary>
-    /// Корень игры: состояния, запуск/конец забега, тик цикла БТС и директора
-    /// забега, пауза при сворачивании, запись мета-результатов в сейв.
+    /// Корень игры: состояния, запуск/конец забега, тик директора забега,
+    /// пауза при сворачивании, запись мета-результатов в сейв.
     /// Модули боя (герой/оружие/зомби/боссы/арены) подключаются через
     /// интерфейсы Entities и события этого класса — реализаций здесь нет.
+    /// ЦИКЛ БТС здесь НЕ живёт: единственный владелец цикла — Bosses.BossManager
+    /// (окно 50+50, колода без повторов, арены, публикация фаз в GameUiEvents).
+    /// Дублирующий BtsCycle + стаб-ротация по BossKind удалены интегратором:
+    /// два цикла давали двойной bts_warning и «босса-призрака» без материализации.
+    /// GameManager лишь хранит флаг BossActive для RunDirector (темп толпы
+    /// ×0.55 и запрет Гиганта) — его выставляет BossManager через SetBossActive.
     /// </summary>
     public sealed class GameManager : MonoBehaviour
     {
@@ -27,7 +33,6 @@ namespace LastFrontier.Core
 
         public GameState State { get; private set; }
         public LaneSystem Lanes { get; private set; }
-        public BtsCycle Bts { get; private set; }
         public RunDirector Director { get; private set; }
         public SaveData Save { get; private set; }
 
@@ -35,11 +40,10 @@ namespace LastFrontier.Core
         public int HelperCount { get; private set; } // ставит SquadCoordinator (модуль Entities)
 
         // ---- События для модулей ----
+        // События боссов живут в Bosses.BossEvents (BossSummoned/BossSpawned/
+        // BossDefeated) — здесь дублей нет и не будет.
         public event Action OnRunStarted;
         public event Action<float> OnRunEnded;      // итог: секунды забега
-        public event Action<BossKind> OnBossDue;    // БТС: время босса
-        public event Action<BossKind> OnBossSummoned;
-        public event Action OnBossDefeated;
         public event Action<bool> OnPauseChanged;
 
         private bool _wasPlayingBeforeHide;
@@ -64,8 +68,6 @@ namespace LastFrontier.Core
             }
 
             Lanes = new LaneSystem(_config);
-            Bts = new BtsCycle(_config, Environment.TickCount);
-            Bts.OnBossDue += HandleBossDue;
 
             // Фабрику зомби ставит модуль Entities (EntitySpawner) через
             // SetZombieFactory при старте сцены; до этого фабрика возвращает
@@ -116,7 +118,7 @@ namespace LastFrontier.Core
         {
             if (State != GameState.MainMenu && State != GameState.RunOver) return;
             BossActive = false;
-            Bts.Reset();
+            Director.SetBossActive(false);
             Director.StartRun();
             State = GameState.Playing;
             Action h = OnRunStarted;
@@ -157,43 +159,23 @@ namespace LastFrontier.Core
             if (h != null) h(paused);
         }
 
-        // ---- Боссы ----
+        // ---- Боссы: только флаг активности и учёт убийств ----
+        // Вызов босса (БТС, кнопки, панель 👹) — целиком Bosses.BossManager:
+        // Summon/SummonManual + BossEvents. Здесь — зеркало активности для
+        // RunDirector и сейва; единственный писатель флага — BossManager.
 
-        private void HandleBossDue()
+        /// <summary>BossManager сообщает: вызов начат (true) / бой окончен или сброшен (false).</summary>
+        public void SetBossActive(bool active)
         {
-            // Ротация боссов колодой без повторов подряд — модуль боссов (TODO).
-            // ЗАГЛУШКА: циклический порядок по индексу цикла БТС.
-            BossKind[] all = (BossKind[])Enum.GetValues(typeof(BossKind));
-            BossKind kind = all[Bts.CycleIndex % all.Length];
-            Action<BossKind> h = OnBossDue;
-            if (h != null) h(kind);
-            SummonBoss(kind);
+            BossActive = active;
+            if (Director != null) Director.SetBossActive(active);
         }
 
-        /// <summary>
-        /// Единая точка вызова босса: и БТС, и кнопки, и панель боссов (👹)
-        /// обязаны идти сюда. Материализация — через BossMaterializeDelay
-        /// (подъём арены), выполняет модуль арен/боссов по OnBossSummoned.
-        /// </summary>
-        public void SummonBoss(BossKind kind)
-        {
-            if (State != GameState.Playing || BossActive) return;
-            BossActive = true;
-            Bts.MarkBossSpawned();
-            Director.SetBossActive(true);
-            Action<BossKind> h = OnBossSummoned;
-            if (h != null) h(kind);
-        }
-
+        /// <summary>BossManager сообщает о победе над боссом: учёт в сейв.</summary>
         public void NotifyBossDefeated()
         {
-            if (!BossActive) return;
-            BossActive = false;
-            Director.SetBossActive(false);
             Save.TotalBossKills++;
             SaveSystem.Store(Save);
-            Action h = OnBossDefeated;
-            if (h != null) h();
         }
 
         // ---- Тик ----
@@ -202,8 +184,8 @@ namespace LastFrontier.Core
         {
             if (State != GameState.Playing) return;
             float dt = Time.deltaTime;
-            Bts.Tick(dt);
             Director.Tick(dt);
+            // Цикл БТС тикает сам BossManager (MonoBehaviour.Update) — один источник.
         }
 
         private void OnApplicationPause(bool pauseStatus)
@@ -217,7 +199,6 @@ namespace LastFrontier.Core
 
         private void OnDestroy()
         {
-            if (Bts != null) Bts.OnBossDue -= HandleBossDue;
             if (Instance == this) Instance = null;
         }
     }

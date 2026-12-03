@@ -14,8 +14,9 @@ namespace LastFrontier.Core
     /// Фаза цикла БТС (50 с волна + 50 с окно босса) — КАНОНИЧЕСКИЙ enum
     /// (аудит A-1: копия из UI удалена). Числовые значения Wave=0 и
     /// BossWindow=1 сохранены; BossWarning и BossActive добавлены в конец
-    /// для UI (последние 5 с перед боссом / босс на поле) — их выставляет
-    /// GameManager поверх базового цикла BtsCycle.
+    /// для UI (последние 5 с перед боссом / босс на поле). Фазы вычисляет и
+    /// публикует ЕДИНЫЙ владелец цикла — Bosses.BossManager (публикация в
+    /// GameUiEvents.BtsChanged); удалённый Core.BtsCycle был вторым циклом.
     /// </summary>
     public enum BtsPhase
     {

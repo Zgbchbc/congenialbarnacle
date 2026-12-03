@@ -201,6 +201,9 @@ namespace LastFrontier.Combat
         /// <summary>Взрыв по площади: полный урон в радиусе fullRadius, спад к краю outerRadius. «Комета»: центр 100%, бока 45%, радиус полного урона 2.2.</summary>
         public static void Explode(Shooter owner, Vector3 center, float damage, float fullRadius, float outerRadius, float edgeScale, DamageKind kind)
         {
+            // Событие взрыва наружу (звук boom_* — AudioDirector). Раньше Explode
+            // ничего не публиковал, и все взрывы игры были беззвучны (ревью AV §1.2).
+            CombatEvents.RaiseExplosion(center, owner != null && owner.Weapon != null ? owner.Weapon.Id : 0);
             var alive = CombatServices.Zombies.Alive;
             Targeting.CollectInRadius(alive, center, outerRadius, _buffer);
             for (int i = 0; i < _buffer.Count; i++)
