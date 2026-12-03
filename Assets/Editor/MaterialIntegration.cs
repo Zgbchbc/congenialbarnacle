@@ -455,7 +455,7 @@ namespace LastFrontier.Editor
                     float h = heights[(i + (side > 0 ? 2 : 0)) % heights.Length];
                     var b = AddBox(env.transform, $"Facade_{(side < 0 ? "L" : "R")}_{i}",
                         new Vector3(side * 9.2f, h / 2f, z), new Vector3(5.5f, h, 6f), 0f, M(facadeMats[(i + (side > 0 ? 1 : 0)) % facadeMats.Length]));
-                    b.GetComponent<MeshRenderer>().receiveShadow = true;
+                    b.GetComponent<MeshRenderer>().receiveShadows = true;
                 }
                 // завалы у оснований
                 AddBox(env.transform, $"Rubble_{(side < 0 ? "L" : "R")}", new Vector3(side * 6.6f, 0.35f, -8f), new Vector3(1.6f, 0.7f, 3.2f), 4f, M("M_Buildings_Rubble"));
@@ -572,7 +572,7 @@ namespace LastFrontier.Editor
             mesh.RecalculateNormals();
             mf.sharedMesh = mesh;
             mr.sharedMaterial = mat;
-            mr.receiveShadow = true;
+            mr.receiveShadows = true;
             return go;
         }
 
@@ -587,7 +587,7 @@ namespace LastFrontier.Editor
             if (col != null) Object.DestroyImmediate(col);
             var mr = go.GetComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
-            mr.receiveShadow = true;
+            mr.receiveShadows = true;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             if (tileMeters > 0)
             {
