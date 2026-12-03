@@ -7,7 +7,7 @@ using LastFrontier.Bosses;
 using LastFrontier.Combat;
 using LastFrontier.Core;
 using LastFrontier.Save;
-using ZombieKind = LastFrontier.Combat.ZombieKind; // в Core есть одноимённый enum — нужен именно боевой
+using ZombieKind = LastFrontier.Core.ZombieKind; // канонический enum (Core/GameEnums.cs); копия в Combat удалена аудитом A-1, IZombieTarget.Kind — Core.ZombieKind
 
 namespace LastFrontier.Audio
 {
@@ -52,7 +52,7 @@ namespace LastFrontier.Audio
 
         // Состояние фаз для снапшотов и фона
         string _arenaKey;                 // ключ босса активной арены или null
-        LastFrontier.UI.BtsPhase _uiPhase = LastFrontier.UI.BtsPhase.Wave;
+        BtsPhase _uiPhase = BtsPhase.Wave;
         bool _runActive;
         float _heroHpFrac = 1f;
 
@@ -352,9 +352,11 @@ namespace LastFrontier.Audio
             CombatEvents.ReloadFinished += OnReloadFinished;
             CombatEvents.Hit += OnHit;
             CombatEvents.NetDeployed += OnNetDeployed;
+            CombatEvents.Explosion += OnExplosion;
             CombatEvents.HeroDamaged += OnHeroDamaged;
             CombatEvents.HelperDied += OnHelperDied;
             CombatEvents.HeroDied += OnHeroDied;
+            LastFrontier.Weapons.ExplosionUtility.Exploded += OnUtilityExplosion;
 
             BossEvents.BossSummoned += OnBossSummoned;
             BossEvents.BossSpawned += OnBossSpawned;
@@ -363,19 +365,24 @@ namespace LastFrontier.Audio
             BossEvents.ArenaReturnedToStreet += OnArenaReturned;
             BossEvents.WeakPointDestroyed += OnWeakPointDestroyed;
             BossEvents.GiantSpawned += OnGiantSpawned;
+            BossEvents.GiantTelegraph += OnGiantTelegraph;
             BossEvents.GiantCarReleased += OnGiantCarReleased;
             BossEvents.GiantCarLanded += OnGiantCarLanded;
+            BossEvents.CanisterLaunched += OnCanisterLaunched;
+            BossEvents.CanisterExploded += OnCanisterExploded;
 
             LastFrontier.UI.GameUiEvents.HealthChanged += OnHealthChanged;
             LastFrontier.UI.GameUiEvents.BtsChanged += OnBtsChanged;
+            LastFrontier.UI.GameUiEvents.WeaponChanged += OnWeaponChangedSound;
 
             _gm = GameManager.Instance;
             if (_gm != null)
             {
                 _gm.OnRunStarted += OnRunStarted;
                 _gm.OnRunEnded += OnRunEnded;
-                _gm.OnBossDue += OnBossDue;
                 _gm.OnPauseChanged += OnPauseChanged;
+                // OnBossDue у GameManager БОЛЬШЕ НЕТ: цикл БТС — один, в BossManager;
+                // bts_warning приходит через BtsChanged (переход в BossWarning).
             }
         }
 
@@ -386,9 +393,11 @@ namespace LastFrontier.Audio
             CombatEvents.ReloadFinished -= OnReloadFinished;
             CombatEvents.Hit -= OnHit;
             CombatEvents.NetDeployed -= OnNetDeployed;
+            CombatEvents.Explosion -= OnExplosion;
             CombatEvents.HeroDamaged -= OnHeroDamaged;
             CombatEvents.HelperDied -= OnHelperDied;
             CombatEvents.HeroDied -= OnHeroDied;
+            LastFrontier.Weapons.ExplosionUtility.Exploded -= OnUtilityExplosion;
 
             BossEvents.BossSummoned -= OnBossSummoned;
             BossEvents.BossSpawned -= OnBossSpawned;
@@ -397,17 +406,22 @@ namespace LastFrontier.Audio
             BossEvents.ArenaReturnedToStreet -= OnArenaReturned;
             BossEvents.WeakPointDestroyed -= OnWeakPointDestroyed;
             BossEvents.GiantSpawned -= OnGiantSpawned;
+            BossEvents.GiantTelegraph -= OnGiantTelegraph;
             BossEvents.GiantCarReleased -= OnGiantCarReleased;
             BossEvents.GiantCarLanded -= OnGiantCarLanded;
+            BossEvents.CanisterLaunched -= OnCanisterLaunched;
+            BossEvents.CanisterExploded -= OnCanisterExploded;
 
             LastFrontier.UI.GameUiEvents.HealthChanged -= OnHealthChanged;
             LastFrontier.UI.GameUiEvents.BtsChanged -= OnBtsChanged;
+            LastFrontier.UI.GameUiEvents.WeaponChanged -= OnWeaponChangedSound;
+
+            UnwireBossAudio();
 
             if (_gm != null)
             {
                 _gm.OnRunStarted -= OnRunStarted;
                 _gm.OnRunEnded -= OnRunEnded;
-                _gm.OnBossDue -= OnBossDue;
                 _gm.OnPauseChanged -= OnPauseChanged;
                 _gm = null;
             }
@@ -704,6 +718,7 @@ namespace LastFrontier.Audio
 
         void OnBossSpawned(BossBase boss)
         {
+            WireBossAudio(boss); // телеграфы этого босса — сюда (подписка на инстанс)
             if (!IsReady) return;
             if (!_voices.TryThrottle("gong_in", 0.5f)) return;
             Play2D("boss_gong");
@@ -718,6 +733,7 @@ namespace LastFrontier.Audio
 
         void OnBossDefeated(BossBase boss)
         {
+            UnwireBossAudio();
             if (!IsReady) return;
             if (_voices.TryThrottle("gong_up", 0.5f))
             {
@@ -759,24 +775,178 @@ namespace LastFrontier.Audio
             Play("giant_land", ListenerPos() + new Vector3(0f, 0f, -6f), SoundPriority.P0, 1f);
         }
 
-        void OnBossDue(BossKind kind)
+        // ---------------------------------------------------------------
+        // Взрывы, телеграфы, получение оружия (подключено интегратором:
+        // раньше клипы boom_*/ui_weapon_get и события телеграфов боссов
+        // не имели ни одного подписчика — ревью AV §1.2/§1.5/§1.6)
+        // ---------------------------------------------------------------
+
+        static string BoomSoundId(int weaponId)
         {
-            if (!IsReady) return;
-            if (_voices.TryThrottle("bts_warn", 1f)) Play2D("bts_warning");
-            _arenaKey = kind.ToString();
+            switch (weaponId)
+            {
+                case 15: return "boom_mortar";  // «Ступа»
+                case 20: return "boom_peklo";   // «Пекло»
+                default: return "boom_rocket";  // «Комета», граната «Прыгуна», прочее
+            }
         }
 
-        void OnBtsChanged(LastFrontier.UI.BtsPhase phase, float progress)
+        void OnExplosion(Vector3 pos, int weaponId)
+        {
+            if (!IsReady) return;
+            Play(BoomSoundId(weaponId), pos, SoundPriority.P0, 1f);
+        }
+
+        void OnUtilityExplosion(Vector3 pos, LastFrontier.Weapons.WeaponId id)
+        {
+            if (!IsReady) return;
+            Play(BoomSoundId((int)id), pos, SoundPriority.P0, 1f);
+        }
+
+        void OnGiantTelegraph()
+        {
+            if (!IsReady) return;
+            // Подъём машины — главный телеграф Гиганта: P0, как и приземление.
+            Play("giant_lift", ListenerPos() + new Vector3(0f, 2f, -18f), SoundPriority.P0, 1f);
+        }
+
+        void OnCanisterLaunched(Vector3 pos)
+        {
+            if (!IsReady) return;
+            Play("kombat_canister", pos);
+        }
+
+        void OnCanisterExploded(Vector3 pos)
+        {
+            if (!IsReady) return;
+            Play("boom_canister", pos, SoundPriority.P0, 1f);
+        }
+
+        void OnWeaponChangedSound(LastFrontier.UI.WeaponViewState state)
+        {
+            // Новое оружие в руках героя — «наградной» момент игры (ревью AV §1.6).
+            if (!IsReady) return;
+            Play2D("ui_weapon_get");
+        }
+
+        // --- Телеграфы боссов: подписка на инстанс активного босса ---
+
+        BossBase _wiredBoss;
+        string _fazanArcKey;
+
+        void WireBossAudio(BossBase boss)
+        {
+            UnwireBossAudio();
+            _wiredBoss = boss;
+            if (boss == null) return;
+            boss.TelegraphStarted += OnBossTelegraph;
+            var hammer = boss as HammerBoss;
+            if (hammer != null) hammer.SlamLanded += OnHammerSlam;
+            var dancer = boss as DancerBoss;
+            if (dancer != null)
+            {
+                dancer.TelegraphZone += OnDancerTelegraphZone;
+                dancer.ZoneStrike += OnDancerZoneStrike;
+            }
+            var fazan = boss as FazanBoss;
+            if (fazan != null)
+            {
+                fazan.CurtainTelegraph += OnFazanTelegraph;
+                fazan.CurtainArcFlash += OnFazanArcFlash;
+            }
+        }
+
+        void UnwireBossAudio()
+        {
+            if (_fazanArcKey != null)
+            {
+                StopStream(_fazanArcKey);
+                _fazanArcKey = null;
+            }
+            var boss = _wiredBoss;
+            _wiredBoss = null;
+            if (boss == null) return;
+            boss.TelegraphStarted -= OnBossTelegraph;
+            var hammer = boss as HammerBoss;
+            if (hammer != null) hammer.SlamLanded -= OnHammerSlam;
+            var dancer = boss as DancerBoss;
+            if (dancer != null)
+            {
+                dancer.TelegraphZone -= OnDancerTelegraphZone;
+                dancer.ZoneStrike -= OnDancerZoneStrike;
+            }
+            var fazan = boss as FazanBoss;
+            if (fazan != null)
+            {
+                fazan.CurtainTelegraph -= OnFazanTelegraph;
+                fazan.CurtainArcFlash -= OnFazanArcFlash;
+            }
+        }
+
+        void OnBossTelegraph(BossBase boss, string attack)
+        {
+            if (!IsReady || boss == null) return;
+            string id = null;
+            switch (attack)
+            {
+                case "HammerSlam": id = "hammer_telegraph"; break;
+                case "HookPull": id = "razdel_hook"; break;      // единственная атака, двигающая героя
+                case "MeatBait": id = "razdel_bait"; break;
+                case "Reanimate": id = "glavr_revive"; break;    // «воскрешение» обязано звучать
+                case "ScalpelDash": id = "glavr_dash"; break;
+                case "SowSpores": id = "sower_exhale"; break;
+                // Танцор и Фазан озвучиваются именными событиями ниже —
+                // здесь их нет, чтобы не было дубля с TelegraphZone/CurtainTelegraph.
+            }
+            if (id != null) Play(id, boss.transform.position, SoundPriority.P0, 1f);
+        }
+
+        void OnHammerSlam(Vector3 pos)
+        {
+            if (!IsReady) return;
+            Play("hammer_slam", pos, SoundPriority.P0, 1f);
+        }
+
+        void OnDancerTelegraphZone(int lane)
+        {
+            if (!IsReady) return;
+            Play("dancer_ding", ListenerPos() + new Vector3(0f, 2f, -15f), SoundPriority.P0, 1f);
+        }
+
+        void OnDancerZoneStrike(int lane)
+        {
+            if (!IsReady) return;
+            Play("dancer_light_hit", ListenerPos() + new Vector3(0f, 2f, -15f), SoundPriority.P0, 1f);
+        }
+
+        void OnFazanTelegraph(int boundary)
+        {
+            if (!IsReady) return;
+            Vector3 pos = _wiredBoss != null ? _wiredBoss.transform.position : ListenerPos();
+            Play("fazan_telegraph", pos, SoundPriority.P0, 1f);
+        }
+
+        void OnFazanArcFlash(int boundary)
+        {
+            if (!IsReady || _wiredBoss == null) return;
+            if (_fazanArcKey == null)
+            {
+                _fazanArcKey = "fazan_arc_" + _wiredBoss.GetInstanceID();
+                StartStream(_fazanArcKey, "arc", _wiredBoss.transform, 0.5f);
+            }
+        }
+
+        void OnBtsChanged(BtsPhase phase, float progress)
         {
             var prev = _uiPhase;
             _uiPhase = phase;
             if (!IsReady) return;
-            if (phase == LastFrontier.UI.BtsPhase.BossWarning && prev == LastFrontier.UI.BtsPhase.Wave)
+            if (phase == BtsPhase.BossWarning && prev == BtsPhase.Wave)
             {
                 if (_voices.TryThrottle("bts_warn", 1f)) Play2D("bts_warning");
                 if (_arenaKey == null) _mixerCtl.SetPhase(AudioPhase.BtsApproach, 2f);
             }
-            else if (phase == LastFrontier.UI.BtsPhase.Wave && prev == LastFrontier.UI.BtsPhase.BossWarning)
+            else if (phase == BtsPhase.Wave && prev == BtsPhase.BossWarning)
             {
                 // Окно закрылось без босса — нейтральный маркер конца волны (§5.8)
                 Play2D("bts_wave_end");
@@ -876,6 +1046,7 @@ namespace LastFrontier.Audio
         }
 
         // Разрушения (Destruction — инстансные события; сцена/модуль зовёт эти методы)
+        public void PlayWeaponFly() { Play2D("ui_weapon_fly"); }
         public void PlayColumnHit(Vector3 pos) { Play("hit_column", pos); }
         public void PlayLockHit(Vector3 pos) { Play("hit_lock", pos); }
         public void PlayColumnCollapse(Vector3 pos) { Play("column_collapse", pos); }
@@ -947,8 +1118,8 @@ namespace LastFrontier.Audio
                 {
                     var src = _ambFlip ? _srcAmbA : _srcAmbB;
                     _ambFlip = !_ambFlip;
-                    float phaseMul = _uiPhase == LastFrontier.UI.BtsPhase.BossWarning ? 0.6f
-                        : _uiPhase == LastFrontier.UI.BtsPhase.BossActive ? 0.5f : 1f;
+                    float phaseMul = _uiPhase == BtsPhase.BossWarning ? 0.6f
+                        : _uiPhase == BtsPhase.BossActive ? 0.5f : 1f;
                     src.pitch = UnityEngine.Random.Range(0.94f, 1.06f);
                     src.PlayOneShot(def.Clip, def.BaseVol * phaseMul);
                 }
@@ -974,7 +1145,7 @@ namespace LastFrontier.Audio
                     if (alive != null) aliveCount = alive.Count;
                 }
                 float mul = Mathf.Min(2f, 1f + 0.1f * Mathf.Max(0, aliveCount - 6));
-                float target = _uiPhase == LastFrontier.UI.BtsPhase.BossActive ? 0f : 0.5f * mul;
+                float target = _uiPhase == BtsPhase.BossActive ? 0f : 0.5f * mul;
                 _srcCrowd.volume = Mathf.MoveTowards(_srcCrowd.volume, target, Time.deltaTime * 0.2f);
                 if (target > 0.01f && !_srcCrowd.isPlaying) _srcCrowd.Play();
                 if (target <= 0.01f && _srcCrowd.isPlaying) _srcCrowd.Stop();
