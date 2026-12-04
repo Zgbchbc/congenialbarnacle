@@ -7,6 +7,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Bus_Concrete
+    second: {fileID: 2100000, guid: df9411ba475b4293729f7e22d4fc2297, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Bus_Steel
     second: {fileID: 2100000, guid: a803c6e936df95671aa02d23829ebd20, type: 2}
   - first:

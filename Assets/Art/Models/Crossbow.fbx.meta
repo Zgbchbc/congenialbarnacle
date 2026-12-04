@@ -7,23 +7,33 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Bow_DarkWood
-    second: {fileID: 2100000, guid: 7d779ac7fc311f111315c583cd7f2190, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Bow_DarkMetal
-    second: {fileID: 2100000, guid: 7cf35019e2c1864b50d1908111550b04, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Bow_Steel
+      name: LF_BluedSteel
     second: {fileID: 2100000, guid: a803c6e936df95671aa02d23829ebd20, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Bow_Burgundy
-    second: {fileID: 2100000, guid: 434ac9a9c56032d0b852e3ed3832d576, type: 2}
+      name: LF_BurgundyPolymer
+    second: {fileID: 2100000, guid: 219714fb0b1749adb4e3f6cc1584187c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: LF_LimbLaminate
+    second: {fileID: 2100000, guid: 65f50213f9a14489bb1e4876784517b1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: LF_WoodStock
+    second: {fileID: 2100000, guid: c25534a147d541a48db590441c614f73, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: LF_BoltSteel
+    second: {fileID: 2100000, guid: c8f8d7686d9542e5a90d0912fe4a09dc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: LF_StringCord
+    second: {fileID: 2100000, guid: ac353dc629b04a65810a9e1eb326da23, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

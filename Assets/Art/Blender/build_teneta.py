@@ -11,7 +11,9 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from lf_common import *  # noqa
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models", "Teneta.fbx")
+# Экспорт: штатно ../Models; сборка волны v3 шла в стейджинг через LF_OUT_DIR.
+OUT = (os.path.join(os.environ["LF_OUT_DIR"], "Teneta.fbx") if os.environ.get("LF_OUT_DIR")
+       else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models", "Teneta.fbx"))
 
 F_BREECH = -0.24        # зад патронника позади origin
 F_BARREL_END = 0.16     # конец толстого ствола (0,30 м от -0,14)
@@ -30,24 +32,27 @@ def build():
     box("Stock", (0.055, 0.09, 0.15), (0, 0.285, -0.01), polymer, bevel=0.01)
     # Толстый короткий ствол r=0,06 (в метрах спеки 0,06 юн. -> силуэтный 0,05)
     cyl_fwd("Barrel", 0, -0.02, F_BARREL_END, 0, 0.05, steel, vertices=48)
-    # Раструб-коллектор: конус 0,05 -> 0,108 (0,13 юн. спеки), длина 0,21
-    cone_fwd("Funnel", 0, F_BARREL_END, F_FUNNEL_END, 0, 0.05, 0.108, polymer, vertices=48)
-    # Обод среза раструба
-    cyl_fwd("FunnelRim", 0, F_FUNNEL_END - 0.015, F_FUNNEL_END + 0.003, 0, 0.109, dark, vertices=48)
+    # Раструб-коллектор: конус 0,05 -> 0,13 (Т-1 сравнителя №1: срез r=0,13), длина 0,21
+    cone_fwd("Funnel", 0, F_BARREL_END, F_FUNNEL_END, 0, 0.05, 0.13, polymer, vertices=48)
+    # Обод среза раструба r=0,131 (Т-1)
+    cyl_fwd("FunnelRim", 0, F_FUNNEL_END - 0.015, F_FUNNEL_END + 0.003, 0, 0.131, dark, vertices=48)
 
-    # 4 грузика по ободу среза (дешёвый веер критика): микробоксы выступают за срез
+    # 4 грузика по ободу среза (Т-3, вариант «а»): каждый сидит в короткой
+    # трубке-гнезде геометрией, а не висит микробоксом в воздухе.
     import math
     for i in range(4):
         a = math.radians(45 + i * 90)
-        x = math.cos(a) * 0.104
-        up = math.sin(a) * 0.104
-        g = box(f"NetWeight_{i}", (0.028, 0.03, 0.028),
-                (x, -(F_FUNNEL_END + 0.008), up), steel, bevel=0.004)
+        x = math.cos(a) * 0.115
+        up = math.sin(a) * 0.115
+        cyl_fwd(f"WeightSocket_{i}", x, F_FUNNEL_END - 0.028, F_FUNNEL_END + 0.022, up,
+                0.019, dark, vertices=20)
+        g = box(f"NetWeight_{i}", (0.024, 0.036, 0.024),
+                (x, -(F_FUNNEL_END + 0.012), up), steel, bevel=0.004)
         g.rotation_euler = (0, 0, 0)
 
-    # Баллончик CO2 сбоку патронника под углом — статика
-    co2 = cyl_between("CO2_Bottle", (0.065, 0.10, -0.03), (0.075, 0.02, 0.05),
-                      0.017, steel, vertices=24)
+    # Баллон CO2 сбоку патронника под углом (Т-2): r=0,030, длина ~0,178 — читаемый элемент
+    co2 = cyl_between("CO2_Bottle", (0.07, 0.14, -0.03), (0.085, -0.01, 0.065),
+                      0.030, steel, vertices=28)
 
     # Крышка патронника — подвижная, пивот у казны (перезарядка у патронника!)
     cover = box("Moving_BreechCover", (0.095, 0.02, 0.125),

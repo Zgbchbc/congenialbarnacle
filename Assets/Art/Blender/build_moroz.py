@@ -13,11 +13,13 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from lf_common import *  # noqa
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models", "Moroz.fbx")
+# Экспорт: штатно ../Models; сборка волны v3 шла в стейджинг через LF_OUT_DIR.
+OUT = (os.path.join(os.environ["LF_OUT_DIR"], "Moroz.fbx") if os.environ.get("LF_OUT_DIR")
+       else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models", "Moroz.fbx"))
 
 TANK_F = 0.22      # баллон позади origin (f отрицательный = за спиной)
-TANK_R = 0.108
-TANK_H = 0.60
+TANK_R = 0.0925    # М-1 сравнителя №1: было 0,108
+TANK_H = 0.525     # М-1: было 0,60
 
 
 def build():
@@ -35,9 +37,9 @@ def build():
     tank = cyl_between("Tank", (0, TANK_F, -TANK_H / 2 + 0.05), (0, TANK_F, TANK_H / 2 + 0.05),
                        TANK_R, metal, vertices=48)
     tank.parent = bp
-    # Крышка-стакан сверху
+    # Крышка-стакан сверху (радиус пересчитан от нового TANK_R, М-1)
     cap = cyl_between("TankCap", (0, TANK_F, TANK_H / 2 + 0.03), (0, TANK_F, TANK_H / 2 + 0.13),
-                      0.088, dark, vertices=40)
+                      TANK_R * 0.815, dark, vertices=40)
     cap.parent = bp
     # 2 обруча вокруг баллона
     for i, z in enumerate((-0.12, 0.16)):

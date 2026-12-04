@@ -14,7 +14,9 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from lf_common import *  # noqa
 
-MODELS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models"))
+# Экспорт: штатно ../Models; сборка волны v3 шла в стейджинг через LF_OUT_DIR.
+MODELS = (os.path.abspath(os.environ["LF_OUT_DIR"]) if os.environ.get("LF_OUT_DIR")
+          else os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models")))
 
 
 def lattice_panel(p_a, p_b, p_c, p_d, chord_r, diag_r, material, name):
@@ -115,10 +117,14 @@ def build_crane():
     for i in range(12):
         x = i * (jib_len / 12)
         cyl_between(f"JibDiag_{i}", (x, -jh, H + 0.05), (x + jib_len / 12, jh, H + 0.05), 0.012, yellow, vertices=8)
-    # Контрстрела 3 м назад + стопка противовеса из 3 плит
+    # Контрстрела 3 м назад + короб машинного отделения у её основания (КР-2)
     box("CounterJib", (3.0, 0.5, 0.25), (-1.5, 0, H + 0.2), yellow, bevel=0.02)
+    box("MachineRoom", (0.9, 0.6, 0.7), (-0.65, 0, H + 0.325 + 0.35), yellow, bevel=0.03)
+    # Стопка противовеса (КР-1): 3 ОТДЕЛЬНЫЕ плиты толщиной 0,5 с зазорами 0,04,
+    # суммарно 1,58 м; раньше плиты 0,9 были вложены друг в друга (сдвиг 0,02).
     for i in range(3):
-        box(f"Counterweight_{i}", (0.35, 1.1, 0.9), (-2.7, 0, H - 0.4 - i * 0.02 - 0.0), grey, bevel=0.02)
+        box(f"Counterweight_{i}", (0.35, 1.1, 0.5),
+            (-2.7, 0, H + 0.07 - 0.25 - i * (0.5 + 0.04)), grey, bevel=0.02)
     # Оттяжки от оголовка
     cyl_between("Tie_Jib", (0, 0, apex), (jib_len - 0.3, 0, H + 0.35), 0.012, dark, vertices=8)
     cyl_between("Tie_Counter", (0, 0, apex), (-2.9, 0, H + 0.3), 0.012, dark, vertices=8)
@@ -185,21 +191,50 @@ def build_transformer():
 
 
 def build_busbar():
-    """Шинный мост Фазана: 2 опоры + траверса + 3 шины над дальним планом."""
+    """Шинный мост Фазана: 2 ПОРТАЛЬНЫЕ опоры (Ш-1) + решётчатая траверса
+    сечением 0,3 (Ш-2а) + 3 шины на гирляндах тарельчатых изоляторов (Ш-2б)."""
     clean_scene()
     steel = hexmat("Bus_Steel", "#6A6E72", metallic=0.8, roughness=0.35)
     ceramic = hexmat("Tr_Ceramic", "#7A4A38", metallic=0.05, roughness=0.4)
     span, H = 12.0, 5.2
+    pw = 0.9  # полуширина портала (стойки по Y ±0,9)
     for sx in (-span / 2, span / 2):
-        cyl_between("Pole", (sx, 0, 0), (sx, 0, H), 0.07, steel, vertices=20)
-        cyl_between("PoleDiag", (sx, -0.5, 0), (sx, 0, 1.4), 0.025, steel, vertices=10)
-        cyl_between("PoleDiag2", (sx, 0.5, 0), (sx, 0, 1.4), 0.025, steel, vertices=10)
-    cyl_between("Crossarm", (-span / 2, 0, H), (span / 2, 0, H), 0.05, steel, vertices=14)
+        tag = "L" if sx < 0 else "R"
+        # Портал: 2 стойки + верхняя балка-траверса портала + X-раскосы в плоскости портала
+        for sy in (-pw, pw):
+            cyl_between(f"PortalPost_{tag}", (sx, sy, 0), (sx, sy, H), 0.06, steel, vertices=16)
+            box(f"PortalFoot_{tag}", (0.34, 0.34, 0.18), (sx, sy, 0.09), steel, bevel=0.02)
+        cyl_between(f"PortalBeam_{tag}", (sx, -pw - 0.15, H), (sx, pw + 0.15, H), 0.055, steel, vertices=14)
+        cyl_between(f"PortalBrace_{tag}_1", (sx, -pw, H - 1.5), (sx, pw, H), 0.022, steel, vertices=10)
+        cyl_between(f"PortalBrace_{tag}_2", (sx, pw, H - 1.5), (sx, -pw, H), 0.022, steel, vertices=10)
+        cyl_between(f"PortalBrace_{tag}_3", (sx, -pw, 0.2), (sx, pw, 1.6), 0.022, steel, vertices=10)
+        cyl_between(f"PortalBrace_{tag}_4", (sx, pw, 0.2), (sx, -pw, 1.6), 0.022, steel, vertices=10)
+    # Решётчатая траверса вдоль пролёта: 4 пояса сечением 0,3 + стойки и диагонали
+    half_t = 0.15
+    for (dy, dz) in ((-half_t, -half_t), (half_t, -half_t), (half_t, half_t), (-half_t, half_t)):
+        cyl_between("TravChord", (-span / 2, dy, H + dz), (span / 2, dy, H + dz), 0.02, steel, vertices=12)
+    seg, idx = 1.5, 0
+    x = -span / 2
+    while x < span / 2 - 0.01:
+        x2 = min(x + seg, span / 2)
+        for sy in (-half_t, half_t):  # боковые грани: вертикаль + диагональ
+            cyl_between(f"TravPost_{idx}", (x2, sy, H - half_t), (x2, sy, H + half_t), 0.012, steel, vertices=8)
+            cyl_between(f"TravDiag_{idx}", (x, sy, H - half_t), (x2, sy, H + half_t), 0.012, steel, vertices=8)
+            idx += 1
+        for sz in (-half_t, half_t):  # верх/низ грани: поперечины
+            cyl_between(f"TravCross_{idx}", (x2, -half_t, H + sz), (x2, half_t, H + sz), 0.012, steel, vertices=8)
+            idx += 1
+        x = x2
+    # 3 шины + подвесы-гирлянды: стержень + 5 тарельчатых дисков (словарь изоляторов Transformer)
     for i, dy in enumerate((-0.5, 0.0, 0.5)):
         cyl_between(f"Busbar_{i}", (-span / 2, dy, H - 0.35), (span / 2, dy, H - 0.35),
                     0.028, steel, vertices=14)
         for sx in (-span / 2, span / 2):
-            cyl_between(f"Drop_{i}", (sx, dy, H), (sx, dy, H - 0.35), 0.02, ceramic, vertices=10)
+            cyl_between(f"DropStem_{i}", (sx, dy, H), (sx, dy, H - 0.35), 0.008, ceramic, vertices=8)
+            for j in range(5):
+                zc = H - 0.055 - j * 0.06
+                cyl_between(f"DropDisc_{i}_{j}", (sx, dy, zc - 0.013), (sx, dy, zc + 0.013),
+                            0.045, ceramic, vertices=18)
     root = root_and_parent("BusbarBridge")
     return export_fbx(os.path.join(MODELS, "BusbarBridge.fbx"))
 

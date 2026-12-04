@@ -13,7 +13,9 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from lf_common import *  # noqa
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models", "Crossbow.fbx")
+# Экспорт: штатно ../Models; сборка волны v3 шла в стейджинг через LF_OUT_DIR.
+OUT = (os.path.join(os.environ["LF_OUT_DIR"], "Crossbow.fbx") if os.environ.get("LF_OUT_DIR")
+       else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models", "Crossbow.fbx"))
 
 UP_LIMB = 0.03   # высота плеч над origin
 
@@ -21,6 +23,34 @@ UP_LIMB = 0.03   # высота плеч над origin
 def P(x, f, up=UP_LIMB):
     """План-точка: x — вбок, f — вперёд от origin."""
     return (x, -f, up)
+
+
+def flat_limb(name, p1, p2, w1, w2, thickness, material):
+    """Плоская полоса-сегмент плеча (К-1): конусный призматический меш —
+    ширина w1 у p1 -> w2 у p2, толщина thickness, профиль задают точки p1/p2."""
+    import bpy
+    from mathutils import Vector
+    d = Vector(p2) - Vector(p1)
+    d.z = 0.0
+    perp = Vector((-d.y, d.x, 0.0)).normalized()
+    t = thickness / 2.0
+    verts = []
+    for p, w in ((p1, w1), (p2, w2)):
+        off = perp * (w / 2.0)
+        verts += [tuple(Vector(p) + off + Vector((0, 0, t))),
+                  tuple(Vector(p) - off + Vector((0, 0, t))),
+                  tuple(Vector(p) - off - Vector((0, 0, t))),
+                  tuple(Vector(p) + off - Vector((0, 0, t)))]
+    faces = [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1),
+             (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    assign(o, material)
+    add_bevel(o, 0.002)
+    return o
 
 
 def build():
@@ -53,8 +83,9 @@ def build():
         tip_f = -tip[1]
         tip = (s * 0.403, tip[1], UP_LIMB)
         tips[side] = tip
-        cyl_between(f"Limb_{side}1", base, mid, 0.015, steel, vertices=24)
-        seg2 = cyl_between(f"Moving_Limb_{side}2", mid, tip, 0.012, steel, vertices=24)
+        # К-1: плечи — ПЛОСКИЕ полосы (ламинат Barnett), не круглые цилиндры.
+        flat_limb(f"Limb_{side}1", base, mid, 0.042, 0.034, 0.0075, steel)
+        seg2 = flat_limb(f"Moving_Limb_{side}2", mid, tip, 0.034, 0.025, 0.0065, steel)
         set_pivot(seg2, mid)  # догнутие выстрела — поворот сегмента 2 на 3-4°
 
     # Тетива: две ветви отдельными мешами, пивоты у концов плеч.
@@ -71,6 +102,17 @@ def build():
 
     # Стремя-петля у дула (точка упора при взводе)
     torus("Stirrup", P(0, 0.47, -0.045), 0.045, 0.006, steel, rot=(0, 0, 0))
+
+    # Болт на направляющей (К-2): древко Ø0,008, длина 0,32, оперение — 3 лопасти геометрией
+    bolt_up = 0.048
+    cyl_between("Bolt_Shaft", P(0, 0.14, bolt_up), P(0, 0.46, bolt_up), 0.004, wood, vertices=16)
+    cone_fwd("Bolt_Tip", 0, 0.46, 0.50, bolt_up, 0.004, 0.0005, steel, vertices=16)
+    for i in range(3):
+        ang = math.radians(i * 120)
+        rx, rz = math.cos(ang), math.sin(ang)
+        vane = box(f"Bolt_Fletch_{i}", (0.02, 0.055, 0.0015),
+                   (rx * 0.013, -0.175, bolt_up + rz * 0.013), burgundy, bevel=0.0)
+        vane.rotation_euler = (0, -ang, 0)
 
     root = root_and_parent("Crossbow")
     empty("SK_Muzzle", P(0, 0.50, 0.036), parent=root)       # конец направляющей

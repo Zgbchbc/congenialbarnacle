@@ -19,6 +19,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Peklo_RedMark
     second: {fileID: 2100000, guid: 67e66fc5fc304ffff77ce324b8f5ea60, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Peklo_Polymer
+    second: {fileID: 2100000, guid: 9a363c16ef3451fe867ce6cfb47b8c49, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Peklo_StencilPlate
+    second: {fileID: 2100000, guid: a7368b94b34b5a088ab3a079483bc571, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

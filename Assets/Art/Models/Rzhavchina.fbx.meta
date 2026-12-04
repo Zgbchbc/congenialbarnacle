@@ -8,22 +8,42 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Rzh_YellowTank
-    second: {fileID: 2100000, guid: 57b39b0fc53c0830026abce11370ac0a, type: 2}
+    second: {fileID: 2100000, guid: 4d06e9c6213a4d4eb5b41e1697a5c81b, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Rzh_AcidGreen
-    second: {fileID: 2100000, guid: 09fa639ef8e6dbde8300a382c0fcf1ed, type: 2}
+    second: {fileID: 2100000, guid: 5a56d374c9414d07ac8f2d3d3a54f07b, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Rzh_Polymer
-    second: {fileID: 2100000, guid: 643bd17a0d6a4b296984e6abaeea213a, type: 2}
+    second: {fileID: 2100000, guid: c42a900bd7344aa089ce94fe3f2d5bd9, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Rzh_DarkMetal
-    second: {fileID: 2100000, guid: 7cf35019e2c1864b50d1908111550b04, type: 2}
+    second: {fileID: 2100000, guid: d38d311c09d84ef88f8fd0dea8705073, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rzh_Rubber
+    second: {fileID: 2100000, guid: b72e265bcf2a4b6196624ccadfa075e7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rzh_CapPolymer
+    second: {fileID: 2100000, guid: 28657734a8eb4e9ea5e251bfed883847, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rzh_Webbing
+    second: {fileID: 2100000, guid: e457cb74808849d98b98659c418fc9bc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rzh_NozzleSlot
+    second: {fileID: 2100000, guid: d1c7036e670a4064ac32baae311b067b, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

@@ -7,6 +7,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Teneta_DarkMetal
+    second: {fileID: 2100000, guid: 7cf35019e2c1864b50d1908111550b04, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Teneta_Polymer
     second: {fileID: 2100000, guid: 643bd17a0d6a4b296984e6abaeea213a, type: 2}
   - first:
@@ -14,11 +19,6 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Teneta_Steel
     second: {fileID: 2100000, guid: a803c6e936df95671aa02d23829ebd20, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Teneta_DarkMetal
-    second: {fileID: 2100000, guid: 7cf35019e2c1864b50d1908111550b04, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0
