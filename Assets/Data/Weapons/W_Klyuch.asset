@@ -82,3 +82,28 @@ MonoBehaviour:
   SubCharges: 2
   SubReloadTime: 3.5
   SubTriggerRange: 8
+  ProjectileMesh: {fileID: 4658664245760634855, guid: ba4bc4f1d2815d69905419623685e6d7, type: 3}
+  ProjectileMaterial: {fileID: 2100000, guid: 92f24533057f53319268a1e1864166a2, type: 2}
+  ProjectileMaterials:
+  - {fileID: 2100000, guid: 92f24533057f53319268a1e1864166a2, type: 2}
+  - {fileID: 2100000, guid: a28ef60f9f5d5c7a8fbdb88a79588b48, type: 2}
+  ProjectileScale: {x: 1, y: 1, z: 1}
+  SubProjectileMesh: {fileID: -7351494333584121663, guid: 6847c09c93855c5f90e99f75f9f44c48, type: 3}
+  SubProjectileMaterial: {fileID: 2100000, guid: 6db3ae58ea9355a596e6b3cba0c0724f, type: 2}
+  SubProjectileScale: {x: 1, y: 1, z: 1}
+  SpinRateRevPerSec: 0
+  SpinAxisLocal: {x: 1, y: 0, z: 0}
+  WobbleDeg: 0
+  WobbleHz: 0
+  WobbleAxisLocal: {x: 0, y: 1, z: 0}
+  WobbleDecayTime: 0
+  TrailMode: 2
+  TrailColor: {r: 1, g: 1, b: 1, a: 1}
+  TrailDuration: 0.06
+  TrailWidth: 0.02
+  TracerEveryN: 1
+  NetMesh: {fileID: 0}
+  NetMaterial: {fileID: 0}
+  Casing: 5
+  CasingsOnReloadOnly: 0
+  SubCasing: 3

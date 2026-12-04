@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a013ddb29ec4378954c95e84f45b07c, type: 3}
+  m_Name: WeaponIconSet
+  m_EditorClassIdentifier: 
+  entries:
+  - Id: 1
+    Icon: {fileID: 21300000, guid: 36aa27cddbe24313aaa8360cdc72e010, type: 3}
+  - Id: 2
+    Icon: {fileID: 21300000, guid: 471d4688196f4751ab4fafa7c91b4066, type: 3}
+  - Id: 3
+    Icon: {fileID: 21300000, guid: e443e452902e44418e91dfd66a91f8af, type: 3}
+  - Id: 4
+    Icon: {fileID: 21300000, guid: f53c2337b7d94eb2b04f0ac87c9e4e87, type: 3}
+  - Id: 5
+    Icon: {fileID: 21300000, guid: 545fc0afbe25456193d77a2e578be0a6, type: 3}
+  - Id: 6
+    Icon: {fileID: 21300000, guid: 17df631dbfb44c4b91765de56157562d, type: 3}
+  - Id: 7
+    Icon: {fileID: 21300000, guid: 1100491f92ce4434ba73ac5e647c509e, type: 3}
+  - Id: 8
+    Icon: {fileID: 21300000, guid: b8955344612742719dfd2af7574befc7, type: 3}
+  - Id: 9
+    Icon: {fileID: 21300000, guid: 543c14de780b47379b449d9b0223b7af, type: 3}
+  - Id: 10
+    Icon: {fileID: 21300000, guid: 12f39e33b0db48a0a4d514f082acc529, type: 3}
+  - Id: 11
+    Icon: {fileID: 21300000, guid: 8b8268536ef949d19a4b9186541b3dde, type: 3}
+  - Id: 12
+    Icon: {fileID: 21300000, guid: 725de0553d664f59be38ee2592133a6f, type: 3}
+  - Id: 13
+    Icon: {fileID: 21300000, guid: 07e124046c8b46e6bef6c8ec4325528b, type: 3}
+  - Id: 14
+    Icon: {fileID: 21300000, guid: 62376f35c2a84d9883bc5c2b23245e17, type: 3}
+  - Id: 15
+    Icon: {fileID: 21300000, guid: 7a5f4f825f2f4f05b663a801a7c76a94, type: 3}
+  - Id: 16
+    Icon: {fileID: 21300000, guid: 580b7c7becac4bea91b26bddc4c558fe, type: 3}
+  - Id: 17
+    Icon: {fileID: 21300000, guid: 8af76e98521e45be9a7268ffba8ffaf7, type: 3}
+  - Id: 18
+    Icon: {fileID: 21300000, guid: 7750ef32832b4bf5956d12d6d50982b8, type: 3}
+  - Id: 19
+    Icon: {fileID: 21300000, guid: b4a80ff44a20435d9bb1ba27ad87b88d, type: 3}
+  - Id: 20
+    Icon: {fileID: 21300000, guid: 686229d0584c4b8ea61c291120647bde, type: 3}
+  - Id: 21
+    Icon: {fileID: 21300000, guid: 66ef72fb14054ea1a50ece7d2a4c1062, type: 3}
+  helperIcon: {fileID: 21300000, guid: a344b3b4a4534c748f9333173187252b, type: 3}
+  healIcon: {fileID: 21300000, guid: 393332ead5fd44b4bd25757e255720be, type: 3}
+  attackSpeedIcon: {fileID: 21300000, guid: f17cfa09ddaf4612a116881897236846, type: 3}
+  damageIcon: {fileID: 21300000, guid: f9060839ee2c404285b5e0de0936c67d, type: 3}

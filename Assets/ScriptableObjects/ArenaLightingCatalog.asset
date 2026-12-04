@@ -1,0 +1,103 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a54f88754d04a6d853970ead460e3d9, type: 3}
+  m_Name: ArenaLightingCatalog
+  m_EditorClassIdentifier: 
+  Presets:
+  - Id: City
+    DisplayName: Улица (база)
+    FogColor: {r: 0.764706, g: 0.835294, b: 0.894118, a: 1}
+    FogNear: 34
+    FogFar: 95
+    SunColor: {r: 1, g: 0.952941, b: 0.862745, a: 1}
+    SunIntensity: 3.0
+    AmbientSky: {r: 0.498039, g: 0.698039, b: 0.878431, a: 1}
+    AmbientEquator: {r: 0.737255, g: 0.796078, b: 0.847059, a: 1}
+    AmbientGround: {r: 0.541176, g: 0.498039, b: 0.439216, a: 1}
+    AmbientIntensity: 1
+  - Id: Dancer
+    DisplayName: Танцор
+    FogColor: {r: 0.847059, g: 0.768627, b: 0.776471, a: 1}
+    FogNear: 34
+    FogFar: 95
+    SunColor: {r: 1, g: 0.941176, b: 0.862745, a: 1}
+    SunIntensity: 2.8
+    AmbientSky: {r: 0.560784, g: 0.705882, b: 0.862745, a: 1}
+    AmbientEquator: {r: 0.776471, g: 0.788235, b: 0.823529, a: 1}
+    AmbientGround: {r: 0.466667, g: 0.415686, b: 0.352941, a: 1}
+    AmbientIntensity: 1
+  - Id: Hammer
+    DisplayName: Молотобоец
+    FogColor: {r: 0.835294, g: 0.811765, b: 0.745098, a: 1}
+    FogNear: 34
+    FogFar: 95
+    SunColor: {r: 1, g: 0.964706, b: 0.878431, a: 1}
+    SunIntensity: 3.2
+    AmbientSky: {r: 0.52549, g: 0.690196, b: 0.847059, a: 1}
+    AmbientEquator: {r: 0.772549, g: 0.8, b: 0.811765, a: 1}
+    AmbientGround: {r: 0.541176, g: 0.513725, b: 0.466667, a: 1}
+    AmbientIntensity: 1
+  - Id: Sower
+    DisplayName: Сеятель
+    FogColor: {r: 0.784314, g: 0.847059, b: 0.737255, a: 1}
+    FogNear: 34
+    FogFar: 95
+    SunColor: {r: 0.964706, g: 1, b: 0.87451, a: 1}
+    SunIntensity: 2.8
+    AmbientSky: {r: 0.517647, g: 0.705882, b: 0.831373, a: 1}
+    AmbientEquator: {r: 0.752941, g: 0.815686, b: 0.807843, a: 1}
+    AmbientGround: {r: 0.431373, g: 0.392157, b: 0.337255, a: 1}
+    AmbientIntensity: 1
+  - Id: Kombat
+    DisplayName: Комбат
+    FogColor: {r: 0.815686, g: 0.839216, b: 0.847059, a: 1}
+    FogNear: 34
+    FogFar: 95
+    SunColor: {r: 1, g: 0.94902, b: 0.862745, a: 1}
+    SunIntensity: 3.0
+    AmbientSky: {r: 0.509804, g: 0.690196, b: 0.854902, a: 1}
+    AmbientEquator: {r: 0.764706, g: 0.811765, b: 0.847059, a: 1}
+    AmbientGround: {r: 0.45098, g: 0.427451, b: 0.388235, a: 1}
+    AmbientIntensity: 1
+  - Id: Razdelshchik
+    DisplayName: Раздельщик
+    FogColor: {r: 0.827451, g: 0.870588, b: 0.894118, a: 1}
+    FogNear: 34
+    FogFar: 95
+    SunColor: {r: 0.956863, g: 0.976471, b: 1, a: 1}
+    SunIntensity: 3.0
+    AmbientSky: {r: 0.533333, g: 0.698039, b: 0.862745, a: 1}
+    AmbientEquator: {r: 0.768627, g: 0.823529, b: 0.862745, a: 1}
+    AmbientGround: {r: 0.596078, g: 0.576471, b: 0.541176, a: 1}
+    AmbientIntensity: 1
+  - Id: Fazan
+    DisplayName: Фазан
+    FogColor: {r: 0.788235, g: 0.85098, b: 0.917647, a: 1}
+    FogNear: 34
+    FogFar: 95
+    SunColor: {r: 1, g: 0.952941, b: 0.862745, a: 1}
+    SunIntensity: 3.0
+    AmbientSky: {r: 0.486275, g: 0.682353, b: 0.870588, a: 1}
+    AmbientEquator: {r: 0.756863, g: 0.815686, b: 0.870588, a: 1}
+    AmbientGround: {r: 0.521569, g: 0.482353, b: 0.431373, a: 1}
+    AmbientIntensity: 1
+  - Id: Glavvrach
+    DisplayName: Главврач
+    FogColor: {r: 0.862745, g: 0.909804, b: 0.870588, a: 1}
+    FogNear: 34
+    FogFar: 95
+    SunColor: {r: 0.972549, g: 1, b: 0.956863, a: 1}
+    SunIntensity: 3.0
+    AmbientSky: {r: 0.541176, g: 0.713725, b: 0.862745, a: 1}
+    AmbientEquator: {r: 0.780392, g: 0.835294, b: 0.854902, a: 1}
+    AmbientGround: {r: 0.607843, g: 0.596078, b: 0.541176, a: 1}
+    AmbientIntensity: 1

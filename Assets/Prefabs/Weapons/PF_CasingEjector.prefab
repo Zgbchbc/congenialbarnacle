@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &100000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 200000}
+  - component: {fileID: 300000}
+  m_Layer: 0
+  m_Name: PF_CasingEjector
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &200000
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &300000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d5ed5ba7aa64fc79227c2caf2bd9ccb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  Controller: {fileID: 0}
+  EjectPort: {fileID: 0}
+  Casings:
+  - Type: 1
+    Mesh: {fileID: -8160955001956349233, guid: 81023a10af11542ab7bd153b5ca5868f, type: 3}
+    Material: {fileID: 2100000, guid: 80197b0eb2125206802a19508295de98, type: 2}
+    Scale: {x: 1, y: 1, z: 1}
+  - Type: 2
+    Mesh: {fileID: -7014790282555744128, guid: 462cd1b3ad83509dbfe17db7e515429a, type: 3}
+    Material: {fileID: 2100000, guid: 80197b0eb2125206802a19508295de98, type: 2}
+    Scale: {x: 1, y: 1, z: 1}
+  - Type: 3
+    Mesh: {fileID: -7555166924359848534, guid: 445e7064d77a519ea56e28d8b7cf0d6c, type: 3}
+    Material: {fileID: 2100000, guid: c41ecb697e0d5fe49f5128f8782a4482, type: 2}
+    Scale: {x: 1, y: 1, z: 1}
+  - Type: 4
+    Mesh: {fileID: 5803787051197478186, guid: 1769597b657c55f3ae3de99bfe34e7eb, type: 3}
+    Material: {fileID: 2100000, guid: 80197b0eb2125206802a19508295de98, type: 2}
+    Scale: {x: 1, y: 1, z: 1}
+  - Type: 5
+    Mesh: {fileID: -8160955001956349233, guid: 81023a10af11542ab7bd153b5ca5868f, type: 3}
+    Material: {fileID: 2100000, guid: a28ef60f9f5d5c7a8fbdb88a79588b48, type: 2}
+    Scale: {x: 1, y: 1, z: 1}
+  MaxCasings: 40
+  MinGroundLife: 2
+  MaxGroundLife: 3
