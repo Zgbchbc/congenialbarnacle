@@ -45,13 +45,31 @@ namespace LastFrontier.Editor
             string file = System.IO.Path.GetFileNameWithoutExtension(path);
             TexelClass cls = Classify(path);
 
-            bool isNormal = file.EndsWith("_N") || file.EndsWith("_Normal") || file.EndsWith("_NRM")
+            // Суффиксы сверяем по нижнему регистру и ПОЛНЫМ именам карт:
+            // фактическая номенклатура проекта — _MaskMap/_Roughness/_Metalness
+            // и нижний регистр боеприпасов (_maskmap/_rough). Прежний список
+            // ("_Mask", "_Rough") их не ловил — карты данных уезжали в sRGB.
+            string low = file.ToLowerInvariant();
+            bool isNormal = low.EndsWith("_n") || low.EndsWith("_normal") || low.EndsWith("_nrm")
                             || path.Contains("/Normals/");
-            bool isMask = file.EndsWith("_Mask") || file.EndsWith("_MSO") || file.EndsWith("_Metal")
-                          || file.EndsWith("_Rough") || file.EndsWith("_AO");
-            bool isEmissive = file.EndsWith("_E") || file.EndsWith("_Emissive");
+            bool isMask = low.EndsWith("_maskmap") || low.EndsWith("_mask") || low.EndsWith("_mso")
+                          || low.EndsWith("_metalness") || low.EndsWith("_metal")
+                          || low.EndsWith("_roughness") || low.EndsWith("_rough") || low.EndsWith("_ao");
+            bool isEmissive = low.EndsWith("_e") || low.EndsWith("_emissive");
+            // Иконки знаков (художник иконок): единственный класс со Sprite —
+            // WeaponIconSet. Без этой ветки правило ниже перетёрло бы тип
+            // в Default при любом реимпорте и спрайты бы исчезли из ассета.
+            bool isIcon = path.Contains("/Art/Icons/");
 
-            if (isNormal)
+            if (isIcon)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.sRGBTexture = true;
+                importer.alphaIsTransparency = true;
+                importer.spritePixelsPerUnit = 256f; // 256 px = 1 м знака при scale 1
+            }
+            else if (isNormal)
             {
                 importer.textureType = TextureImporterType.NormalMap;
                 importer.sRGBTexture = false;
@@ -66,7 +84,7 @@ namespace LastFrontier.Editor
                 importer.textureType = TextureImporterType.Default;
                 importer.sRGBTexture = true; // albedo и emissive
             }
-            if (isEmissive)
+            if (isEmissive && !isIcon)
                 importer.sRGBTexture = true;
 
             importer.mipmapEnabled = true;
@@ -75,7 +93,8 @@ namespace LastFrontier.Editor
 
             var android = importer.GetPlatformTextureSettings("Android");
             android.overridden = true;
-            android.maxTextureSize = MaxSizeFor(cls, path);
+            android.maxTextureSize = EffectiveMaxSize(cls, path, importer);
+            if (isIcon) android.maxTextureSize = 256; // иконки родные 256 px, кап = размер
             android.format = isNormal || cls == TexelClass.Hero || cls == TexelClass.Weapon
                 ? TextureImporterFormat.ASTC_4x4
                 : TextureImporterFormat.ASTC_6x6;
@@ -85,7 +104,7 @@ namespace LastFrontier.Editor
             {
                 name = "Standalone",
                 overridden = true,
-                maxTextureSize = MaxSizeFor(cls, path),
+                maxTextureSize = EffectiveMaxSize(cls, path, importer),
                 format = TextureImporterFormat.Automatic,
             });
         }
@@ -123,6 +142,15 @@ namespace LastFrontier.Editor
                 case TexelClass.Props: return 512;
                 default: return 1024;
             }
+        }
+
+        // Wright — «оптимизация без потери графики»: капы классов ограничивают
+        // НОВЫЕ импорты, но не вправе резать ниже уже авторского maxTextureSize
+        // .meta (дороги сданы в 2048 при капе Ground 1024 — даунскейл запрещён,
+        // расхождение канона §7 с фактом сдачи фиксируем, а не «чиним» молча).
+        private static int EffectiveMaxSize(TexelClass cls, string path, TextureImporter importer)
+        {
+            return Mathf.Max(MaxSizeFor(cls, path), importer.maxTextureSize);
         }
 
         private static int AnisoFor(TexelClass cls)
@@ -172,6 +200,15 @@ namespace LastFrontier.Editor
                     : ModelImporterMeshCompression.Low;
             importer.optimizeMeshPolygons = !isCharacter;
             importer.optimizeMeshVertices = !isCharacter;
+
+            // LOD-комплекты измерены по сырым FBX (IoU) — не пережимать и не оптимизировать.
+            // (tech-artist-2-report §4.3, патч №1 волны №4.)
+            if (path.Contains("_LOD") || path.Contains("/LOD/"))
+            {
+                importer.meshCompression = ModelImporterMeshCompression.Off;
+                importer.optimizeMeshPolygons = false;
+                importer.optimizeMeshVertices = false;
+            }
         }
     }
 
@@ -216,6 +253,17 @@ namespace LastFrontier.Editor
             Debug.Log($"[LF Texel] Проверено текстур: {checkedCount}, предупреждений: {warnings}.");
         }
 
+        // Пороги LODGroup по классам моделей (tech-artist-2-report §2.2, lodBias 0.8):
+        // оружие / римские колонны / окружение. Последнее значение — cull.
+        private static float[] LodHeightsFor(string rootName)
+        {
+            if (rootName.StartsWith("RomanColumn")) return new[] { 0.088f, 0.030f, 0.012f };
+            if (rootName.StartsWith("Peklo") || rootName.StartsWith("Moroz") || rootName.StartsWith("Teneta")
+                || rootName.StartsWith("Rzhavchina") || rootName.StartsWith("Crossbow"))
+                return new[] { 0.020f, 0.010f, 0.004f };
+            return new[] { 0.045f, 0.020f, 0.008f }; // окружение: Transformer, BusbarBridge, фермы
+        }
+
         [MenuItem("LF/Assets/Build LOD Group")]
         public static void BuildLodGroup()
         {
@@ -243,7 +291,9 @@ namespace LastFrontier.Editor
                 Debug.LogWarning("[LF LOD] Мешей *_LOD0 под корнем не найдено — сначала стадия 03_lod конвейера.");
                 return;
             }
-            var heights = new[] { 0.55f, 0.22f, 0.06f }; // unity-art-direction.md §8
+            // Пороги — tech-artist-2-report §2.2 под реальную камеру сцены (lodBias 0.8).
+            // Старые [0.55/0.22/0.06] при этой камере отключали (cull) всё привязанное оружие.
+            var heights = LodHeightsFor(root.name);
             var lods = new List<LOD>();
             for (int level = 0; level <= 2; level++)
             {
