@@ -100,10 +100,11 @@ namespace LastFrontier.Destruction
 
         /// <summary>
         /// EXHAUSTED 21/21: колонна ушла окончательно до конца забега.
-        /// Ставит ColumnExhaustedLink по событию WeaponCollection.OnExhausted;
-        /// пока флаг взведён, RestoreColumn и Collapse — no-op (колонна не
-        /// возвращается и не может быть атакована/разрушена повторно).
-        /// Снимается при старте нового забега (тот же Link).
+        /// В v2 флаг ставила связка ColumnExhaustedLink по событию
+        /// WeaponCollection.OnExhausted — компонент удалён из проекта
+        /// (в v3 EXHAUSTED обрабатывают WeaponDeck/RewardQueue: оружейные
+        /// слоты заменяются людьми/усилениями, ряд колонн не тонет), поэтому
+        /// флаг никем не взводится и остаётся false; проверки ниже — инертны.
         /// </summary>
         public bool ExhaustedLock { get; set; }
 

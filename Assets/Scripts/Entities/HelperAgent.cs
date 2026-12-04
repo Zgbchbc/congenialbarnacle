@@ -60,7 +60,7 @@ namespace LastFrontier.Entities
             if (_deathT < 0f) return;
             _deathT += Time.deltaTime;
             DeathFallProgress = Mathf.Clamp01(_deathT / 0.35f);
-            if (_deathT >= 1.0f)
+            if (_deathT >= 1.35f) // та же проверка §7, что у ZombieAgent: падение 0.35 с + лёжка ровно 1.0 с после падения
             {
                 _deathT = -1f;
                 gameObject.SetActive(false);

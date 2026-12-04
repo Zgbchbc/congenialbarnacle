@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using LastFrontier.Destruction;
+using LastFrontier.Entities;
 
 namespace LastFrontier.Weapons
 {
@@ -42,13 +44,33 @@ namespace LastFrontier.Weapons
         // «Якорь»: возврат троса к дулу.
         private bool _returning;
 
+        // Визуальный слой (ammo-визуал): подмена меша/материала по
+        // WeaponData, вращение/покачивание меша, TrailRenderer-следа.
+        // На механику (траекторию, попадания, урон) не влияет.
+        private ProjectileVisual _visual;
+        private TrailRenderer _trail;
+        private float _flightTime;
+
         private static readonly RaycastHit[] RayBuffer = new RaycastHit[16];
 
         public bool IsActive => _active;
 
+        private void Awake()
+        {
+            _visual = ProjectileVisual.Attach(gameObject);
+            _trail = GetComponent<TrailRenderer>();
+            if (_trail == null)
+                _trail = gameObject.AddComponent<TrailRenderer>();
+            _trail.emitting = false;
+            _trail.autodestruct = false;
+            _trail.minVertexDistance = 0.02f;
+            _trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _trail.receiveShadows = false;
+        }
+
         public void Launch(WeaponData data, WeaponInstance instance, in WeaponFireContext ctx,
             WeaponController owner, Vector3 origin, Vector3 direction, int pelletIndex = -1,
-            bool isSubBarrelPellet = false)
+            bool isSubBarrelPellet = false, bool tracerShot = false)
         {
             _data = data;
             _instance = instance;
@@ -70,12 +92,82 @@ namespace LastFrontier.Weapons
             gameObject.SetActive(true);
             if (_velocity.sqrMagnitude > 0f)
                 transform.rotation = Quaternion.LookRotation(_velocity.normalized);
+
+            // Визуал по стволу: свой меш/материал/масштаб, след, сброс
+            // вращения полёта (пул переиспользуется между стволами).
+            _flightTime = 0f;
+            if (_visual != null)
+            {
+                _visual.Apply(data, isSubBarrelPellet);
+                if (data.SpinRateRevPerSec == 0f && data.WobbleDeg == 0f)
+                    _visual.SetFlightRotation(0f, Vector3.right, 0f, Vector3.up);
+            }
+            ConfigureTrail(data, tracerShot);
+        }
+
+        /// <summary>След снаряда по WeaponData: Always — у каждого
+        /// («Барьер»/«Полярис»), TracerShots — только у трассерных
+        /// (каждый N-й, решает WeaponController). Материал — общий кеш
+        /// по цвету, источников света след не создаёт.</summary>
+        private void ConfigureTrail(WeaponData data, bool tracerShot)
+        {
+            if (_trail == null) return;
+            bool on = data.TrailMode == ProjectileTrailMode.Always
+                || (data.TrailMode == ProjectileTrailMode.TracerShots && tracerShot);
+            _trail.emitting = false;
+            _trail.Clear();
+            if (!on) return;
+            _trail.time = Mathf.Max(0.01f, data.TrailDuration);
+            _trail.widthMultiplier = Mathf.Max(0.001f, data.TrailWidth);
+            _trail.sharedMaterial = GetTrailMaterial(data.TrailColor);
+            _trail.emitting = true;
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<Color, Material> TrailMaterials
+            = new System.Collections.Generic.Dictionary<Color, Material>();
+
+        private static Material GetTrailMaterial(Color color)
+        {
+            if (TrailMaterials.TryGetValue(color, out Material cached) && cached != null)
+                return cached;
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            if (shader == null) shader = Shader.Find("Unlit/Color");
+            var mat = new Material(shader) { name = "ProjectileTrail" };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            TrailMaterials[color] = mat;
+            return mat;
+        }
+
+        /// <summary>Вращение/покачивание визуала в полёте (кувырок
+        /// «Прыгуна» 2 об/с, диск «Циркулярки» 15 об/с, рысканье болта,
+        /// покачивание хвоста «Кометы»). Только визуал: корень снаряда
+        /// и траектория не меняются.</summary>
+        private void ApplyFlightRotation()
+        {
+            if (_visual == null || _data == null) return;
+            if (_data.SpinRateRevPerSec == 0f && _data.WobbleDeg == 0f) return;
+            float spin = _data.SpinRateRevPerSec * 360f * _flightTime;
+            float wobble = 0f;
+            if (_data.WobbleDeg > 0f && _data.WobbleHz > 0f)
+            {
+                float envelope = _data.WobbleDecayTime > 0f
+                    ? Mathf.Clamp01(1f - _flightTime / _data.WobbleDecayTime)
+                    : 1f;
+                wobble = Mathf.Sin(_flightTime * Mathf.PI * 2f * _data.WobbleHz)
+                    * _data.WobbleDeg * envelope;
+            }
+            _visual.SetFlightRotation(spin, _data.SpinAxisLocal, wobble, _data.WobbleAxisLocal);
         }
 
         private void Update()
         {
             if (!_active) return;
             float dt = Time.deltaTime;
+
+            _flightTime += dt;
+            ApplyFlightRotation();
 
             if (_returning)
             {
@@ -108,6 +200,15 @@ namespace LastFrontier.Weapons
             if (_velocity.sqrMagnitude > 0f)
                 transform.rotation = Quaternion.LookRotation(_velocity.normalized);
 
+            // AABB-сторож зоны (v3 §2.5): пули не покидают игровую зону.
+            // Вышел за расширенный AABB — деспавн без эффектов (страховка
+            // от туннелирования сквозь стены ZoneBoundsWalls).
+            if (ZoneBoundsGuard.IsOutside(transform.position))
+            {
+                Despawn();
+                return;
+            }
+
             // Раскрытие сети по достижении конца средней зоны (15 юнитов).
             if (_data.Mechanic == WeaponMechanic.Net && _travelled >= _data.NetDeployRange)
             {
@@ -137,6 +238,15 @@ namespace LastFrontier.Weapons
             bool found = false;
             for (int i = 0; i < count; i++)
             {
+                // Свои исключены из попаданий (v3 §2.5): коллайдер стрелка
+                // отряда (на объекте есть WeaponController) снаряд не глушит
+                // как «стена» и урона не получает — ищем следующее пересечение.
+                // Слои Enemy/World/ZoneBounds заведены в TagManager, маска
+                // владельца (WeaponController.TargetMask по умолчанию — ровно
+                // этот набор) рейкаст уже сужает; фильтр своих остаётся
+                // дополнительной страховкой поверх маски.
+                if (RayBuffer[i].collider.GetComponentInParent<WeaponController>() != null)
+                    continue;
                 if (RayBuffer[i].distance < nearestDist)
                 {
                     nearestDist = RayBuffer[i].distance;
@@ -153,8 +263,31 @@ namespace LastFrontier.Weapons
             }
             if (!found) return false;
 
+            // Стены зоны (ZoneBoundsWalls — разделитель и края): физический
+            // поглотитель по решению Wright (2026-12-03 22:17). У стены нет
+            // HP и она не цель: снаряд исчезает БЕЗ урона и эффектов — даже
+            // «Комета» о стену не взрывается. Одинаково для героя и помощников.
+            if (nearest.collider.GetComponentInParent<ZoneBoundsWalls>() != null)
+            {
+                Despawn();
+                return true;
+            }
+
             IWeaponTarget target = nearest.collider.GetComponentInParent<IWeaponTarget>();
-            if (target == null || !target.IsAlive)
+            if (target == null)
+            {
+                // v3: колонна наград — IDamageable, а не IWeaponTarget, и
+                // IHeroOnlyTarget она НЕ реализует: путь урона по ней открыт
+                // герою и помощникам одинаково (правило v2 «только герой»
+                // относится только к старой колонне/воротам ColumnCollapse/
+                // GateDestruction и сюда не распространяется).
+                RewardColumn column = nearest.collider.GetComponentInParent<RewardColumn>();
+                if (column != null && column.IsAlive)
+                    return HandleColumnHit(column, nearest.point);
+                HandleWorldHit(nearest.point);
+                return true;
+            }
+            if (!target.IsAlive)
             {
                 HandleWorldHit(nearest.point);
                 return true;
@@ -244,6 +377,15 @@ namespace LastFrontier.Weapons
 
                 case WeaponMechanic.Ricochet:
                 {
+                    // v3: САМОНАВЕДЕНИЕ УБРАНО (жёсткое правило «нет магнита»).
+                    // Раньше здесь скорость пересчитывалась точно на следующую
+                    // ближайшую цель (TargetRegistry.FindNearest) — диск сам
+                    // доворачивал в полёте. Теперь диск продолжает лететь по
+                    // ИСХОДНОЙ траектории выстрела сквозь цель с существующим
+                    // затуханием урона по RicochetDamageFactors; поражается
+                    // только то, что физически встанет на прямую. Это
+                    // enforcement правила, а НЕ pierce-реворк спеки (он ждёт
+                    // отдельного одобрения Wright/баланса).
                     float factor = _hitIndex < _data.RicochetDamageFactors.Length
                         ? _data.RicochetDamageFactors[_hitIndex]
                         : 0f;
@@ -255,17 +397,7 @@ namespace LastFrontier.Weapons
                         Despawn();
                         return true;
                     }
-                    IWeaponTarget next = TargetRegistry.FindNearest(target.Position,
-                        _data.RicochetRange, target, _alreadyHit);
-                    if (next == null)
-                    {
-                        Despawn();
-                        return true;
-                    }
-                    Vector3 aim = next.Position + Vector3.up * 1.0f;
-                    _velocity = (aim - transform.position).normalized * _data.ProjectileSpeed;
-                    transform.position += _velocity.normalized * 0.1f; // выйти из текущей цели
-                    return true;
+                    return false; // летим дальше по исходной траектории
                 }
 
                 default:
@@ -285,6 +417,122 @@ namespace LastFrontier.Weapons
                     Despawn();
                     return true;
             }
+        }
+
+        /// <summary>
+        /// Попадание по колонне наград v3 (Destruction.RewardColumn) — единый
+        /// вход IDamageable.ApplyDamage. Колонна — камень, а не существо:
+        /// creature-эффекты стволов (стаки «Мороза», фокус «Швейки», цепь
+        /// «Искры», отброс/стяжка, замедления) к ней не применяются, работает
+        /// только физика прямого попадания: зонный множитель, крит и
+        /// множитель урона стрелка — как в ApplyDirectHit. Кубик промаха по
+        /// одиночной цели не бросается: попадание уже решил физический
+        /// рейкаст. Снаряд о колонну останавливается всегда — пробития
+        /// сквозь камень нет. Владелец снаряда (герой/помощник) не важен.
+        /// </summary>
+        private bool HandleColumnHit(RewardColumn column, Vector3 point)
+        {
+            float shooterDistance = Vector3.Distance(_origin, column.transform.position);
+            DistanceZone zone = DamageFalloff.GetZone(shooterDistance);
+
+            // Дробины «Грома»: рейкаст уже решил, что дробина физически
+            // попала в габарит колонны, — паттерн по размеру цели (он
+            // настроен на силуэт зомби) не перепроверяем; урон дробины —
+            // из паттерна зоны, как в HandleTargetHit.
+            if (_data.Falloff == FalloffProfile.Pellet && !_isSubBarrelPellet)
+            {
+                _data.GetPelletPattern(zone, out _, out float pelletDamage);
+                ApplyColumnDamage(column, pelletDamage, zone, DamageKind.Pellet);
+                Despawn();
+                return true;
+            }
+            if (_isSubBarrelPellet)
+            {
+                ApplyColumnDamage(column, _data.SubPelletDamage, zone, DamageKind.Pellet);
+                Despawn();
+                return true;
+            }
+
+            switch (_data.Mechanic)
+            {
+                case WeaponMechanic.Net:
+                    // Капсула сети о камень: только кинетика, сеть на колонне
+                    // не раскрываем.
+                    ApplyColumnDamage(column, _data.Damage, zone, DamageKind.Bullet);
+                    Despawn();
+                    return true;
+
+                case WeaponMechanic.Thermobaric:
+                    // Как по цели: капсула распыляется в облако на точке
+                    // попадания, прямого урона распыл не наносит.
+                    _owner.SpawnPekloCloud(point + Vector3.up * 1.0f, _instance);
+                    Despawn();
+                    return true;
+
+                case WeaponMechanic.Harpoon:
+                    // Отброса/стяжки у камня нет: чистая кинетика, гарпун
+                    // возвращается на тросе, как после попадания по цели.
+                    ApplyColumnDamage(column, _data.Damage, zone, DamageKind.Bolt);
+                    _returning = true;
+                    return true;
+
+                case WeaponMechanic.GrenadeBounce:
+                    if (!_armed)
+                    {
+                        ApplyColumnDamage(column, _data.Damage * _data.UnarmedDamageFactor,
+                            zone, DamageKind.Bullet);
+                    }
+                    else
+                    {
+                        ApplyColumnDamage(column, _data.Damage, zone, DamageKind.Bullet);
+                        ExplosionUtility.Explode(point, _data.ExplosionDamage,
+                            _data.ExplosionFullRadius, _data.ExplosionMaxRadius,
+                            _data.Id, _ctx);
+                    }
+                    Despawn();
+                    return true;
+
+                case WeaponMechanic.Ricochet:
+                {
+                    // Диск о камень не рикошетит: урон по текущему индексу
+                    // затухания — и стоп.
+                    float factor = _hitIndex < _data.RicochetDamageFactors.Length
+                        ? _data.RicochetDamageFactors[_hitIndex]
+                        : 0f;
+                    ApplyColumnDamage(column, _data.Damage * factor, zone, DamageKind.Disc);
+                    Despawn();
+                    return true;
+                }
+
+                default:
+                    ApplyColumnDamage(column, _data.Damage, zone, DamageKind.Bullet);
+                    // «Комета»: прямое попадание + осколочный взрыв по соседям
+                    // (сама колонна в TargetRegistry не входит — двойного
+                    // урона от взрыва по ней нет, только прямое попадание).
+                    if (_data.Id == WeaponId.Kometa)
+                    {
+                        ExplosionUtility.Explode(point, _data.ExplosionDamage,
+                            _data.ExplosionFullRadius, _data.ExplosionMaxRadius,
+                            _data.Id, _ctx);
+                    }
+                    Despawn();
+                    return true;
+            }
+        }
+
+        /// <summary>Прямой урон по колонне: зонный множитель + крит +
+        /// множитель урона стрелка (как ApplyDirectHit, но без
+        /// creature-эффектов) → IDamageable.ApplyDamage.</summary>
+        private void ApplyColumnDamage(RewardColumn column, float baseDamage,
+            DistanceZone zone, DamageKind kind)
+        {
+            float damage = baseDamage
+                * DamageFalloff.ZoneMultiplier(_data.Falloff, zone)
+                * _ctx.DamageMultiplier;
+            bool crit = _ctx.RollCrit();
+            damage = _ctx.ApplyCrit(damage, crit);
+            column.ApplyDamage(damage, new DamageInfo(kind,
+                _owner != null ? _owner.gameObject : gameObject, -1, crit, _origin.x));
         }
 
         /// <summary>Базовое попадание: зоны, крит, особые модификаторы ствола.</summary>
@@ -453,6 +701,8 @@ namespace LastFrontier.Weapons
         private void Despawn()
         {
             _active = false;
+            if (_trail != null)
+                _trail.emitting = false; // след не должен дотянуться до следующего запуска из пула
             gameObject.SetActive(false);
             if (_owner != null)
                 _owner.ReleaseProjectile(this);

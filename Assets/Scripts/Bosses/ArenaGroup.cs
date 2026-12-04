@@ -24,15 +24,16 @@ namespace LastFrontier.Bosses
         [Tooltip("Каскад: задержка на каждый дочерний элемент, с.")]
         public float CascadeStep = 0.045f;
 
-        [Header("Палитра локации (game-design-v2)")]
-        public Color FogColor = new Color(0.745f, 0.796f, 0.839f);
+        [Header("Палитра локации (unity-art-direction §2.2; числа — ArenaLightingCatalog, env-lighting-2 §0.3)")]
+        public Color FogColor = new Color(0.765f, 0.835f, 0.894f);       // #C3D5E4
         public float FogNear = 34f;
         public float FogFar = 95f;
-        public Color HemisphereSky = new Color(0.863f, 0.914f, 0.949f);
-        public Color HemisphereGround = new Color(0.541f, 0.498f, 0.439f);
-        public float HemisphereIntensity = 1.25f;
-        public Color SunColor = new Color(1f, 0.945f, 0.855f);
-        public float SunIntensity = 1.7f;
+        public Color HemisphereSky = new Color(0.498f, 0.698f, 0.878f);   // #7FB2E0
+        public Color HemisphereEquator = new Color(0.737f, 0.796f, 0.847f); // #BCCBD8
+        public Color HemisphereGround = new Color(0.541f, 0.498f, 0.439f);  // #8A7F70
+        public float HemisphereIntensity = 1.0f;
+        public Color SunColor = new Color(1f, 0.953f, 0.863f);            // #FFF3DC
+        public float SunIntensity = 3.0f;
 
         public ArenaState State { get; private set; } = ArenaState.Hidden;
 

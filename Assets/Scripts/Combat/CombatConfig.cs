@@ -70,7 +70,8 @@ namespace LastFrontier.Combat
         // --- Герой и помощники (knowledge-base §4, §7) ---------------------
         /// <summary>ASSUMPTION: спеки не фиксируют стартовое HP героя (лечение от ворот «в пределах hpMax», +100 HP не растит максимум). 100 — заглушка ядра забега, вынести в конфиг ранa при появлении модуля Core.</summary>
         public const float HeroMaxHpDefault = 100f;
-        public const int MaxHelpers = 6;
+        /// <summary>Кап отряда v3: герой + до 20 помощников (v3-concept §6, баллистика §2.7).</summary>
+        public const int MaxHelpers = 20;
         /// <summary>Перебор помощников сверх капа конвертируется в лечение: +5 HP за очко (difficulty-spec).</summary>
         public const float HelperOverflowHeal = 5f;
         /// <summary>Помощник стреляет тем же стволом и темпом, что герой; его урон в балансе помощников не урезается (×0.8 — только отдача модели, knowledge-base §4).</summary>
@@ -80,6 +81,31 @@ namespace LastFrontier.Combat
         public const float AttackSpeedBonusCap = 2f;   // кап ×2
         public const float DamageBonusCap = 3f;        // кап ×3
         public const float MinFireInterval = 0.05f;    // пол интервала стрельбы, с
+
+        // --- Баллистика v3: snapshot-выстрел, без магнита ------------------
+        /// <summary>v3-режим: честный угловой разброс ствола (WeaponData.SpreadAngleDeg)
+        /// вместо кубика промаха DamageFalloff.RollSpreadMiss. При true кубик всегда
+        /// возвращает false; старая логика жива только при выключенном флаге.</summary>
+        public const bool UseAngularSpread = true;
+        /// <summary>Q8 концепции (открыт): помощники без зомби в конусе стреляют по
+        /// активной колонне наград. true — заглушка плана баллистики §2.4 п.3 до
+        /// решения Wright; меняется без кода.</summary>
+        public const bool HelperShootColumnsWhenIdle = true;
+        /// <summary>X разделителя зон v3 (зомби слева / колонны справа). Должно
+        /// совпадать с GameConfig.DividerX модуля геймплея.</summary>
+        public const float ZoneDividerX = 3.35f;
+        /// <summary>Полуугол конуса ведения огня помощника от −Z, градусы (§2.4).</summary>
+        public const float HelperConeHalfAngleDeg = 16f;
+        /// <summary>Личная ошибка помощника по yaw: диапазон персонального значения, градусы (§2.4).</summary>
+        public const float HelperYawErrorMinDeg = 1.5f;
+        public const float HelperYawErrorMaxDeg = 3.0f;
+        /// <summary>Личная ошибка помощника по pitch: диапазон персонального значения, градусы (§2.4).</summary>
+        public const float HelperPitchErrorMinDeg = 0.5f;
+        public const float HelperPitchErrorMaxDeg = 1.0f;
+        /// <summary>Кольцевое расписание переоценки целей: не более N помощников за кадр на всех (§2.4).</summary>
+        public const int HelperAimReevalsPerFrame = 4;
+        /// <summary>Полуугол свободы прицела героя от −Z, градусы (§2.2).</summary>
+        public const float HeroAimMaxAngleDeg = 65f;
 
         // --- Снаряды --------------------------------------------------------
         /// <summary>Скорость пулевого снаряда, м/с. ASSUMPTION: в HTML снаряды летели ~5× быстрее прежних после фиксов FPS; 40 м/с даёт пересечение поля за ~0.6 с без тунеллирования при swept-тесте.</summary>

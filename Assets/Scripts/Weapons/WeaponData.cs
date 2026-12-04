@@ -40,6 +40,11 @@ namespace LastFrontier.Weapons
         public float SpreadMidMissChance = 0f;
         [Tooltip("Шанс промаха по ОДИНОЧНОЙ цели на дальней зоне")]
         public float SpreadFarMissChance = 0f;
+        /// <summary>v3: собственный конус ствола, градусы. Честный угловой разброс,
+        /// применяемый WeaponController поверх направления выстрела в момент выстрела
+        /// (замена кубика промаха при CombatConfig.UseAngularSpread). 0 = ствол точный.
+        /// Значения по стволам — за балансом; в WeaponStatsTable поле пока НЕ внесено (стык).</summary>
+        public float SpreadAngleDeg = 0f;
         public float ProjectileSpeed = 60f;
 
         [Header("Дробины по зонам (только «Гром», профиль Pellet)")]
@@ -136,6 +141,59 @@ namespace LastFrontier.Weapons
         public int SubCharges = 0;          // запас 2 заряда
         public float SubReloadTime = 0f;    // 3,5 с на оба заряда, пассивная
         public float SubTriggerRange = 0f;  // автозалп только в ближней зоне ≤8
+
+        [Header("Визуал снаряда (ammo-critic: у каждого ствола — свой снаряд)")]
+        [Tooltip("Меш снаряда основного контура (шаблон модельера боеприпасов, нос — локальный −Z). " +
+                 "Null = визуал не назначен: снаряд летит со встроенным визуалом префаба (легаси).")]
+        public Mesh ProjectileMesh;
+        [Tooltip("Материал снаряда (слот 0). Если задан ProjectileMaterials — он в приоритете.")]
+        public Material ProjectileMaterial;
+        [Tooltip("Полный набор материалов по слотам меша (двухматериальные шаблоны: «Барьер», «Полярис»). Пусто = ProjectileMaterial.")]
+        public Material[] ProjectileMaterials;
+        [Tooltip("Масштаб визуала снаряда. Общий шаблон сферы дробин/капель различается именно масштабом (спека §3.1).")]
+        public Vector3 ProjectileScale = Vector3.one;
+        [Tooltip("Меш снаряда второго контура («Ключ»: стальные дробины подствольника). Null = как основной контур не подменяется.")]
+        public Mesh SubProjectileMesh;
+        public Material SubProjectileMaterial;
+        public Vector3 SubProjectileScale = Vector3.one;
+
+        [Header("Вращение и покачивание меша в полёте (только визуал)")]
+        [Tooltip("Скорость вращения меша вокруг SpinAxisLocal, об/с; 0 = без вращения. " +
+                 "«Прыгун» — кувырок 2, «Пекло» — 1 (×0,5 от «Прыгуна»), «Тенёта» — 0,5, диск «Циркулярки» — 15.")]
+        public float SpinRateRevPerSec = 0f;
+        [Tooltip("Ось вращения в локальном пространстве МЕША (нос меша = −Z). По умолчанию поперечная (кувырок).")]
+        public Vector3 SpinAxisLocal = Vector3.right;
+        [Tooltip("Амплитуда покачивания меша в полёте, градусы; 0 = нет. Болт — рысканье, «Комета» — покачивание хвоста.")]
+        public float WobbleDeg = 0f;
+        [Tooltip("Частота покачивания, Гц")]
+        public float WobbleHz = 0f;
+        [Tooltip("Ось покачивания в локальном пространстве меша")]
+        public Vector3 WobbleAxisLocal = Vector3.up;
+        [Tooltip("Время затухания покачивания, с; 0 = покачивание весь полёт (болт затухает за 0,1 с)")]
+        public float WobbleDecayTime = 0f;
+
+        [Header("Трассер / след снаряда (TrailRenderer, без источников света)")]
+        public ProjectileTrailMode TrailMode = ProjectileTrailMode.None;
+        public Color TrailColor = Color.white;
+        [Tooltip("Время жизни следа, с: «Барьер» 0,15, «Полярис» 0,12")]
+        public float TrailDuration = 0.15f;
+        [Tooltip("Ширина следа (TrailRenderer.widthMultiplier)")]
+        public float TrailWidth = 0.03f;
+        [Tooltip("Трассерный — каждый N-й снаряд стрелка (0 = нет): «Жало» — 3, «Ключ» — 1. Работает при TrailMode = TracerShots.")]
+        public int TracerEveryN = 0;
+
+        [Header("«Тенёта»: визуал раскрытой сети")]
+        [Tooltip("Меш раскрытой сети Ø3,6 (рецепт models-projectiles §4.1). Null = встроенный визуал префаба NetEffect.")]
+        public Mesh NetMesh;
+        public Material NetMaterial;
+
+        [Header("Гильзы (выброс — CasingEjector на стрелке)")]
+        [Tooltip("Калибр выбрасываемой гильзы основного контура; None = гильз нет")]
+        public CasingType Casing = CasingType.None;
+        [Tooltip("Револьверы: гильзы остаются в барабане и выбрасываются звёздочкой только при перезарядке")]
+        public bool CasingsOnReloadOnly = false;
+        [Tooltip("Калибр гильзы второго контура («Ключ»: подствольник — 12 кал.)")]
+        public CasingType SubCasing = CasingType.None;
 
         /// <summary>Пиковый DPS по одной цели в ближней зоне (без критов и бонусов игрока).</summary>
         public float PeakDps

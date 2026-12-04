@@ -15,10 +15,9 @@ namespace LastFrontier.Combat
     /// (balance-spec §0.1); счётчик магазина сменой линии не сбрасывается;
     /// при смене ствола магазин нового полон.
     ///
-    /// ASSUMPTION: прицел по колонне/воротам — герой стреляет в том же темпе
-    /// и поднимает CombatEvents.ShotFired, урон по ним считает модуль
-    /// интерактива (колонна/ворота — не IZombieTarget). Помощники при таком
-    /// прицеле продолжают огонь по последней боевой линии героя.
+    /// v3: урона по колонне наград здесь НЕТ — единственный вход урона по ней
+    /// IDamageable.ApplyDamage физическим снарядом стека Weapons. Помощники
+    /// при прицеле героя по колонне продолжают огонь по последней боевой линии.
     /// </summary>
     public sealed class Shooter : MonoBehaviour
     {
@@ -153,13 +152,11 @@ namespace LastFrontier.Combat
 
         void Fire(AimTarget aim)
         {
-            // Прицел по колонне/воротам: темп и событие выстрела; урон — модуль интерактива.
-            if (IsHero && aim.Kind != AimKind.Lane)
-            {
-                ConsumeAmmo();
-                CombatEvents.RaiseShot(this, Weapon);
-                return;
-            }
+            // v3: событийного пути урона по колонне БОЛЬШЕ НЕТ. Единственный вход
+            // урона по колонне наград — IDamageable.ApplyDamage физическим
+            // снарядом живого стека Weapons (WeaponController/WeaponProjectile);
+            // двойного счёта быть не должно. Legacy-Shooter при прицеле Column
+            // просто ведёт обычный огонь по текущей линии, урон колонне не наносит.
 
             var alive = CombatServices.Zombies != null ? CombatServices.Zombies.Alive : null;
             if (alive == null) return;

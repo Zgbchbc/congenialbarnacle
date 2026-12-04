@@ -55,6 +55,26 @@ namespace LastFrontier.Weapons
         Acid      // брызги «Ржавчины»:    ×1,0 до FullRange, спад до 0 на MaxRange (11)
     }
 
+    /// <summary>Режим следа снаряда (визуальный слой баллистики, ammo-critic P1).</summary>
+    public enum ProjectileTrailMode
+    {
+        None,        // следа нет
+        Always,      // след у каждого снаряда: «Барьер» — нить 0,15 с, «Полярис» — след-луч 0,12 с
+        TracerShots  // след только у трассерных снарядов (каждый N-й, WeaponData.TracerEveryN)
+    }
+
+    /// <summary>Тип выбрасываемой гильзы по калибру (визуальный слой; None = гильз нет:
+    /// арбалет, ракетница, энергетика, потоки, гвозди).</summary>
+    public enum CasingType
+    {
+        None = 0,
+        Pistol9 = 1,   // 9×19: пистолет, «Жало»
+        Magnum357 = 2, // .357 Magnum: револьверы (только при перезарядке)
+        Shotgun12 = 3, // 12 кал., красная трубка: «Гром», подствольник «Ключа»
+        Rifle545 = 4,  // 5,45×39: «Барьер»
+        Carbine = 5    // промежуточный патрон: основной контур «Ключа»
+    }
+
     /// <summary>Особая механика ствола (диспетчер в WeaponController / WeaponProjectile).</summary>
     public enum WeaponMechanic
     {

@@ -10,12 +10,13 @@
 using System.Collections;
 using LastFrontier.Entities;
 using LastFrontier.UI;
+using LastFrontier.Weapons;
 using UnityEngine;
 
 namespace LastFrontier.Bosses
 {
     [DisallowMultipleComponent]
-    public class GiantZombie : MonoBehaviour, IZombieUnit
+    public class GiantZombie : MonoBehaviour, IZombieUnit, IWeaponTarget
     {
         [Header("Гигант (спека специалиста по зомби §2)")]
         public float HpMultiplier = 30f;
@@ -50,6 +51,16 @@ namespace LastFrontier.Bosses
         public Vector3 Position => transform.position;
         public Transform AimPoint => transform;
 
+        /// <summary>Атака у рубежа идёт прямо сейчас (анимационному слою, GiantCarryDriver).</summary>
+        public bool IsAttacking => _alive && _attacking;
+
+        /// <summary>Фаза цикла атаки 0..1 (−1 — не атакует) — аналог ZombieAgent.AttackPhase01.
+        /// Момент урона внутри фазы — AttackHitMoment / AttackCycleSeconds. Публикация фазы
+        /// закрывает рассинхрон ±0,1 с бывшего локального цикла драйвера (animation-spec §11 п.3).</summary>
+        public float AttackPhase01 => _alive && _attacking
+            ? Mathf.Clamp01(_attackTimer / Mathf.Max(0.01f, AttackCycleSeconds))
+            : -1f;
+
         /// <summary>Для оружейного кода: гарпун «Якорь» Гиганта не двигает, урон по нему ×1.5.</summary>
         public bool ImmuneToKnockback => true;
         public float AnchorDamageMultiplier => 1.5f;
@@ -62,10 +73,17 @@ namespace LastFrontier.Bosses
         bool _alive;
         bool _throwing;
         bool _thrown;
+        bool _attacking;
         float _speedScale = 1f;
         float _speedScaleTimer;
         float _attackTimer;
         GameObject _dangerZone; // красная зона: живёт от начала телеграфа до приземления машины
+
+        // Статусы канонического стека оружия (ReceiveHit): мороз — внутренний
+        // таймер с капом FreezeDurationOverride; горение/яд — DoT без особых
+        // правил спеки (как у обычных зомби).
+        float _freezeT, _burnT, _burnDps, _poisonT, _poisonDps;
+        Coroutine _deathRoutine; // отсроченная деактивация: падение 1.1 с + лёжка 1.0 с
 
         public void Spawn(IBossWorld world, int lane)
         {
@@ -80,6 +98,12 @@ namespace LastFrontier.Bosses
             _speedScale = 1f;
             _speedScaleTimer = 0f;
             _attackTimer = 0f;
+            _attacking = false;
+            _freezeT = 0f;
+            _burnT = 0f;
+            _poisonT = 0f;
+            if (_deathRoutine != null) { StopCoroutine(_deathRoutine); _deathRoutine = null; }
+            TargetRegistry.Register(this);
             Vector3 p = transform.position;
             p.x = world.LaneX(Lane);
             p.z = world.SpawnZ;
@@ -97,6 +121,8 @@ namespace LastFrontier.Bosses
         {
             _alive = false;
             StopAllCoroutines();
+            _deathRoutine = null;
+            TargetRegistry.Unregister(this);
             DestroyDangerZone();
             GameUiEvents.PublishGiant(GiantPhase.None);
             gameObject.SetActive(false);
@@ -124,6 +150,48 @@ namespace LastFrontier.Bosses
 
         public void Kill(GameObject source) => Die(withCar: HasCar);
 
+        // ---------- IWeaponTarget (канонический стек оружия) ----------
+        // Без этой реализации снаряды Гиганта НЕ ВИДЕЛИ: WeaponProjectile
+        // резолвит цель только через GetComponentInParent<IWeaponTarget>().
+        // Правила — спека §2: масса (нет отброса/стагера/стяжки), «Якорь» ×1.5
+        // урона, сеть — только замедление 50% на 1.0 с, мороз — кап 0.35 с.
+
+        public bool IsFatty => false;
+        public bool IsAirborne => false;
+
+        public void ReceiveHit(in HitContext hit)
+        {
+            if (!_alive) return;
+
+            if (hit.Damage > 0f)
+            {
+                float dmg = hit.Damage;
+                if (hit.SourceWeapon == WeaponId.Yakir) dmg *= AnchorDamageMultiplier;
+                TakeDamage(dmg, DamageKind.Bullet, null);
+            }
+            if (!_alive) return; // умер от прямого урона — контроль не нужен
+
+            if (hit.BurnDps > 0f && hit.BurnDuration > 0f) { _burnDps = hit.BurnDps; _burnT = hit.BurnDuration; }
+            if (hit.PoisonDps > 0f && hit.PoisonDuration > 0f) { _poisonDps = hit.PoisonDps; _poisonT = hit.PoisonDuration; }
+
+            if (hit.ImmobilizeDuration > 0f)
+            {
+                // «Тенёта»: сеть Гиганта не держит — только замедление
+                // NetSlowFraction на NetSlowDuration (спека §2).
+                AddSpeedModifier("net", 1f - NetSlowFraction, NetSlowDuration);
+            }
+            else if (hit.SlowDuration > 0f && hit.SlowPercent > 0f)
+            {
+                AddSpeedModifier("weapon_slow", 1f - Mathf.Clamp01(hit.SlowPercent), hit.SlowDuration);
+            }
+
+            if (hit.FreezeDuration > 0f)
+                _freezeT = Mathf.Max(_freezeT, Mathf.Min(hit.FreezeDuration, FreezeDurationOverride));
+
+            // Knockback/Stagger/Pull сознательно игнорируются: масса Гиганта
+            // (ImmuneToKnockback) — отброс, сбой шага и стяжка сети не действуют.
+        }
+
         public void GatherTo(Vector3 point, float duration) { /* масса: приманка Раздельщика Гиганта не уводит */ }
         public void AddSpeedModifier(string sourceId, float multiplier, float duration)
         {
@@ -139,6 +207,17 @@ namespace LastFrontier.Bosses
         void Update()
         {
             if (!_alive || World == null || _throwing) return;
+
+            // DoT из HitContext (горение/яд): тикает и в заморозке, как у
+            // обычных зомби; смерть от DoT — обычный Die.
+            float dt = Time.deltaTime;
+            if (_burnT > 0f) { _burnT -= dt; TakeDamage(_burnDps * dt, DamageKind.Bullet, null); if (!_alive) return; }
+            if (_poisonT > 0f) { _poisonT -= dt; TakeDamage(_poisonDps * dt, DamageKind.Bullet, null); if (!_alive) return; }
+
+            // Заморозка (кап FreezeDurationOverride в ReceiveHit): тело стоит,
+            // цикл атаки не крутится — паритет с IsStopped у ZombieAgent.
+            if (_freezeT > 0f) { _freezeT -= dt; return; }
+
             if (_speedScaleTimer > 0f)
             {
                 _speedScaleTimer -= Time.deltaTime;
@@ -158,12 +237,14 @@ namespace LastFrontier.Bosses
 
             if (distToLine > 1.7f)
             {
+                _attacking = false;
                 p.z += speed * Time.deltaTime;
                 transform.position = p;
             }
             else
             {
                 // Атака у рубежа: цикл 1.1 с, урон в момент 0.50 с.
+                _attacking = true;
                 _attackTimer += Time.deltaTime;
                 if (_attackTimer >= AttackHitMoment && _attackTimer - Time.deltaTime < AttackHitMoment)
                 {
@@ -308,7 +389,18 @@ namespace LastFrontier.Bosses
                     wreck.Initialize(World, 25f);
                 }
             }
-            // Тело: падение назад + лёжка 1 с — общий пайплайн смерти зомби (внешний слой).
+            // Тело: падение назад + лёжка 1 с — общий пайплайн смерти зомби
+            // (внешний слой). Деактивация ОТСРОЧЕНА: GiantCarryDriver играет
+            // падение 1.1 с по !IsAlive на АКТИВНОМ объекте; мгновенный
+            // SetActive(false) позу смерти обрывал (фикс интеграции Гиганта).
+            TargetRegistry.Unregister(this);
+            _deathRoutine = StartCoroutine(DeathDeactivateRoutine());
+        }
+
+        IEnumerator DeathDeactivateRoutine()
+        {
+            yield return new WaitForSeconds(2.1f); // падение 1.1 с + лёжка ровно 1.0 с
+            _deathRoutine = null;
             gameObject.SetActive(false);
         }
     }
@@ -384,6 +476,21 @@ namespace LastFrontier.Bosses
         public void Initialize(IBossWorld world)
         {
             _world = world;
+            _nextAt = FirstSpawnAt + Random.Range(IntervalMin, IntervalMax);
+            _warningSent = false;
+        }
+
+        /// <summary>Конец забега (BossWorldAdapter по GameManager.OnRunEnded):
+        /// живой Гигант убирается с поля, таймер и предупреждение сбрасываются —
+        /// следующий забег снова стартует с FirstSpawnAt.</summary>
+        public void ResetRun()
+        {
+            if (_active != null)
+            {
+                _active.Despawn();
+                Destroy(_active.gameObject);
+                _active = null;
+            }
             _nextAt = FirstSpawnAt + Random.Range(IntervalMin, IntervalMax);
             _warningSent = false;
         }

@@ -18,6 +18,7 @@ namespace LastFrontier.Save
         public int TotalRuns;
         public int TotalKills;
         public int TotalBossKills;
+        public int BestCollectionCount; // v3 §6: лучший результат коллекции за забег (0–21), аддитивно — Version не поднимаем
 
         [Header("Настройки")]
         public bool Muted;

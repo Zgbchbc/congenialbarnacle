@@ -36,8 +36,18 @@ namespace LastFrontier.UI
         [Header("Оружие")]
         [SerializeField] private WeaponWidget weaponWidget;
 
+        [Header("Отряд: микро-пипсы под полосой HP (v3-ui-tech §4)")]
+        private const int MaxPips = 20;
+        private Image[] _squadPips;            // строятся в Awake внутрь HP-блока, новых плашек нет
+        private int _squadCount = -1, _squadMax = MaxPips;
+        private int _pipFlashIndex = -1;
+        private float _pipFlashT = -1f;
+        private bool _pipFlashGain;            // true = +помощник (зелёная вспышка), false = −помощник (красный импульс)
+
         private void Awake()
         {
+            if (hpFill == null) BuildFallbackVisuals();
+            BuildSquadPips();
             if (btsRing != null)
             {
                 btsRing.sprite = UiSprites.Ring;
@@ -56,6 +66,7 @@ namespace LastFrontier.UI
             GameUiEvents.WeaponChanged += OnWeapon;
             GameUiEvents.CollectionChanged += OnCollection;
             GameUiEvents.BtsChanged += OnBts;
+            GameUiEvents.SquadChanged += OnSquad;
         }
 
         private void OnDisable()
@@ -64,6 +75,174 @@ namespace LastFrontier.UI
             GameUiEvents.WeaponChanged -= OnWeapon;
             GameUiEvents.CollectionChanged -= OnCollection;
             GameUiEvents.BtsChanged -= OnBts;
+            GameUiEvents.SquadChanged -= OnSquad;
+        }
+
+        // ---------- Фолбэк визуального дерева (остаток UI-волны) ----------
+        // Сценовые поля HUD пусты (отчёт сборщика сцены §4.7): пипсы отряда и
+        // счётчик коллекции мертвы без hpFill/collectionText. Если сцена не
+        // задала свои визуалы — строим минимальную верхнюю плашку кодом:
+        // HP (fill+ghost+сердце+цифры), кольцо БТС, плашку коллекции и
+        // виньетку крита. Сценовое дерево всегда в приоритете: путь работает
+        // только при hpFill == null и ничего не дублирует.
+        private void BuildFallbackVisuals()
+        {
+            Font font = FallbackFont();
+
+            critVignette = MakeImage("CritVignette", transform,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            critVignette.color = new Color(UiTokens.Danger.r, UiTokens.Danger.g, UiTokens.Danger.b, 0f);
+
+            var plate = MakeImage("HudPlate", transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(0f, 56f));
+            plate.GetComponent<RectTransform>().pivot = new Vector2(0.5f, 1f);
+            plate.color = UiTokens.PanelMain;
+
+            heartIcon = MakeImage("HeartIcon", plate.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(22f, 22f));
+            heartIcon.sprite = UiSprites.Disc;
+
+            hpGhost = MakeBar("HpGhost", plate.transform);
+            hpGhost.color = new Color(1f, 1f, 1f, 0.65f);
+            hpFill = MakeBar("HpFill", plate.transform);
+            hpFill.type = Image.Type.Filled;
+            hpFill.fillMethod = Image.FillMethod.Horizontal;
+            hpFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+
+            if (font != null)
+            {
+                hpNumbers = MakeText("HpNumbers", plate.transform, font,
+                    new Vector2(0.44f, 0f), new Vector2(0.56f, 1f), TextAnchor.MiddleLeft, 16);
+                btsIcon = MakeText("BtsIcon", plate.transform, font,
+                    new Vector2(0.60f, 0.5f), new Vector2(0.60f, 0.5f), TextAnchor.MiddleCenter, 18);
+                btsIcon.GetComponent<RectTransform>().sizeDelta = new Vector2(44f, 44f);
+            }
+
+            btsRing = MakeImage("BtsRing", plate.transform,
+                new Vector2(0.60f, 0.5f), new Vector2(0.60f, 0.5f), Vector2.zero, new Vector2(44f, 44f));
+            // Спрайт/тип кольца выставит Awake ниже (общий путь).
+
+            collectionPlate = MakeImage("CollectionPlate", plate.transform,
+                new Vector2(0.76f, 0.14f), new Vector2(0.98f, 0.86f), Vector2.zero, Vector2.zero);
+            collectionPlate.color = UiTokens.PanelMain;
+            collectionIcon = MakeImage("CollectionIcon", collectionPlate.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(16f, 16f));
+            collectionIcon.sprite = UiSprites.Disc;
+            collectionIcon.color = UiTokens.TextSecondary;
+            if (font != null)
+            {
+                collectionText = MakeText("CollectionText", collectionPlate.transform, font,
+                    Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, 16);
+                collectionText.text = "0/" + WeaponCollectionTotal;
+            }
+        }
+
+        private const int WeaponCollectionTotal = 21; // канон коллекции (WeaponCollection.TotalWeapons)
+
+        private Image MakeBar(string name, Transform parent)
+        {
+            var img = MakeImage(name, parent,
+                new Vector2(0f, 0.5f), new Vector2(0.42f, 0.5f), Vector2.zero, Vector2.zero);
+            var rt = img.GetComponent<RectTransform>();
+            rt.pivot = new Vector2(0f, 0.5f);
+            rt.offsetMin = new Vector2(38f, -7f);
+            rt.offsetMax = new Vector2(-4f, 7f);
+            return img;
+        }
+
+        private Image MakeImage(string name, Transform parent,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+            var img = go.GetComponent<Image>();
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private Text MakeText(string name, Transform parent, Font font,
+            Vector2 anchorMin, Vector2 anchorMax, TextAnchor align, int fontSize)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.fontSize = fontSize;
+            t.alignment = align;
+            t.color = UiTokens.TextSecondary;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        private static Font FallbackFont()
+        {
+            try
+            {
+                var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                if (f != null) return f;
+            }
+            catch { /* старше 2022.2 имя другое — пробуем ниже */ }
+            try { return Resources.GetBuiltinResource<Font>("Arial.ttf"); }
+            catch { return null; }
+        }
+
+        // ---------- Отряд: пипсы под полосой HP (v3 §4) ----------
+        private void BuildSquadPips()
+        {
+            if (hpFill == null) return; // нет HP-блока — пипсам негде жить, HUD не ломаем
+            _squadPips = new Image[MaxPips];
+            for (int i = 0; i < MaxPips; i++)
+            {
+                var go = new GameObject("SquadPip" + i, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                go.transform.SetParent(hpFill.transform, false);
+                var rt = go.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(0f, 0f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(4f, 4f);              // пипс 4 px, шаг 5 px → 20 пипсов = 100 px
+                rt.anchoredPosition = new Vector2(2f + i * 5f, -5f);
+                var img = go.GetComponent<Image>();
+                img.sprite = UiSprites.Disc;
+                img.color = UiTokens.Outline;
+                img.raycastTarget = false;
+                _squadPips[i] = img;
+            }
+        }
+
+        private void OnSquad(int count, int max)
+        {
+            int clamped = Mathf.Clamp(count, 0, MaxPips);
+            if (_squadCount >= 0 && clamped != _squadCount)
+            {
+                _pipFlashGain = clamped > _squadCount;
+                _pipFlashIndex = _pipFlashGain ? clamped - 1 : clamped; // новый пипс / только что опустевший
+                _pipFlashT = 0f;
+            }
+            _squadCount = clamped;
+            _squadMax = Mathf.Max(1, max);
+            RefreshPips();
+        }
+
+        private void RefreshPips()
+        {
+            if (_squadPips == null) return;
+            bool full = _squadCount >= MaxPips;
+            for (int i = 0; i < MaxPips; i++)
+            {
+                if (_squadPips[i] == null) continue;
+                _squadPips[i].color = i < _squadCount
+                    ? (full ? UiTokens.Gold : UiTokens.TextSecondary) // 20/20 — золотые
+                    : UiTokens.Outline;
+            }
         }
 
         // ---------- HP ----------
@@ -168,6 +347,20 @@ namespace LastFrontier.UI
                 float k = _btsFlashT / 0.2f;
                 btsFlash.color = new Color(UiTokens.Gold.r, UiTokens.Gold.g, UiTokens.Gold.b, 1f - k);
                 if (k >= 1f) _btsFlashT = -1f;
+            }
+            if (_pipFlashT >= 0f && _squadPips != null)
+            {
+                _pipFlashT += Time.unscaledDeltaTime;
+                float k = _pipFlashT / 0.3f; // транзиент пипса 300 мс (v3 §4)
+                if (_pipFlashIndex >= 0 && _pipFlashIndex < MaxPips && _squadPips[_pipFlashIndex] != null)
+                {
+                    Color flash = _pipFlashGain ? UiTokens.HpOk : UiTokens.Danger;
+                    Color baseCol = _pipFlashIndex < _squadCount
+                        ? (_squadCount >= MaxPips ? UiTokens.Gold : UiTokens.TextSecondary)
+                        : UiTokens.Outline;
+                    _squadPips[_pipFlashIndex].color = Color.Lerp(flash, baseCol, Mathf.Clamp01(k));
+                }
+                if (k >= 1f) { _pipFlashT = -1f; _pipFlashIndex = -1; RefreshPips(); }
             }
             if (_collectFlashT >= 0f && collectionPlate != null)
             {

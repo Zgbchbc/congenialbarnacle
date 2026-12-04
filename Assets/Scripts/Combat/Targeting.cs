@@ -3,8 +3,13 @@ using UnityEngine;
 
 namespace LastFrontier.Combat
 {
-    /// <summary>Цель прицела одного пальца: линия, колонна (слева) или ворота (справа).</summary>
-    public enum AimKind { Lane, Column, Gates }
+    /// <summary>
+    /// Цель прицела одного пальца: линия зомби или активная колонна наград (справа).
+    /// v3: бывшие Column (стенд слева) и Gates (ворота справа) слиты в одно
+    /// значение Column — активная колонна ряда наград; зона наград не
+    /// отключается никогда (при 21/21 очередь просто перестаёт выдавать оружие).
+    /// </summary>
+    public enum AimKind { Lane, Column }
 
     public struct AimTarget
     {
@@ -12,7 +17,6 @@ namespace LastFrontier.Combat
         public int Lane; // валиден при Kind == Lane
         public static AimTarget ForLane(int lane) => new AimTarget { Kind = AimKind.Lane, Lane = lane };
         public static AimTarget Column => new AimTarget { Kind = AimKind.Column, Lane = -1 };
-        public static AimTarget Gates => new AimTarget { Kind = AimKind.Gates, Lane = -1 };
     }
 
     /// <summary>

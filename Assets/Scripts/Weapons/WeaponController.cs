@@ -26,7 +26,11 @@ namespace LastFrontier.Weapons
         public WeaponProjectile ProjectilePrefab;
         public PekloCloud CloudPrefab;
         public NetEffect NetPrefab;
-        public LayerMask TargetMask = ~0;
+        [Tooltip("Маска попаданий: Enemy + World + ZoneBounds. Слой ZoneBounds обязателен — " +
+                 "иначе снаряды не видят стену-разделитель и она не поглощает пули физически " +
+                 "(решение Wright 2026-12-03 22:17, WeaponProjectile.Sweep). Префабы стрелков " +
+                 "при назначении обязаны держать тот же набор.")]
+        public LayerMask TargetMask = DefaultTargetMask();
 
         [Header("Состояние")]
         public WeaponData StartWeapon;
@@ -38,6 +42,10 @@ namespace LastFrontier.Weapons
         public bool AutoFire = true;
         [Tooltip("Ствол принадлежит герою (ставит HeroAgent). Колонну/ворота по дизайну v2 поражает только герой — см. IHeroOnlyTarget")]
         public bool IsHeroOwned;
+        [Tooltip("Джиттер интервалов стрельбы ПОМОЩНИКОВ ±8% (animation-spec §11 п.4): " +
+                 "моменты выстрелов отряда не слипаются в синхронный хор. Средний темп и DPS " +
+                 "не меняются (множитель с матожиданием 1 из хэша особи). У героя всегда 0 эффекта. 0 = выкл.")]
+        public float HelperIntervalJitter = 0.08f;
 
         public WeaponInstance Instance { get; private set; }
         public WeaponData CurrentWeapon => Instance != null ? Instance.Data : null;
@@ -46,6 +54,9 @@ namespace LastFrontier.Weapons
         public event Action<WeaponData> OnEquipped;
         public event Action OnShotFired;
         public event Action OnReloadStarted;
+        /// <summary>Автозалп подствольника «Ключа» состоялся (визуальный слой:
+        /// выброс гильзы 12 кал. через CasingEjector).</summary>
+        public event Action OnSubBarrelFired;
         /// <summary>Тик потока («Факел»/«Ржавчина»): origin, направление, ЧЕСТНАЯ дальность
         /// струи (MaxRange: 14 / 11). Визуальный слой рисует струю ровно до этой границы
         /// с затуханием — игрок видит, где оружие перестаёт доставать (отчёт игрока §3.2).
@@ -58,6 +69,21 @@ namespace LastFrontier.Weapons
 
         private float _fireTimer;
         private float _streamTickTimer;
+
+        // Счётчик снарядов для трассеров (WeaponData.TracerEveryN):
+        // каждый N-й снаряд стрелка получает след. Сбрасывается при смене ствола.
+        private int _tracerCounter;
+
+        // Джиттер интервалов помощников: seed особи (как у ShooterPoseDriver —
+        // PoseMath.Hash01 от instance id) и порядковый номер выстрела.
+        private int _jitterSeed;
+        private int _shotIndex;
+
+        // v3: источник прицела стрелка (HelperAimBrain у помощников; у героя
+        // нет — его направление задаёт разворот корпуса, Muzzle.forward).
+        // Кешируется в Awake, лениво доподхватывается в FireOnce: мозг
+        // помощнику навешивает SquadCoordinator уже после Awake.
+        private IAimSource _aimSource;
 
         // Пулы: снаряды, облака «Пекла», сети (по одному переиспользуемому на стрелка хватает, пул — с запасом).
         private readonly Queue<WeaponProjectile> _projectilePool = new Queue<WeaponProjectile>();
@@ -80,11 +106,39 @@ namespace LastFrontier.Weapons
             Shooter = this
         };
 
+        /// <summary>Маска попаданий по умолчанию: Enemy + World + ZoneBounds —
+        /// ровно цели геймплея и физический поглотитель зоны; лишние слои
+        /// (Default/UI/стрелки) снаряды не бьют. Слои заведены в TagManager
+        /// сборщиком сцены (8/9/10); если в проекте их нет (GetMask == 0) —
+        /// фолбэк ~0: лучше прежнее поведение, чем глухие снаряды.</summary>
+        private static LayerMask DefaultTargetMask()
+        {
+            int mask = LayerMask.GetMask("Enemy", "World", "ZoneBounds");
+            return mask != 0 ? (LayerMask)mask : ~0;
+        }
+
         private void Awake()
         {
+            _aimSource = GetComponent<IAimSource>();
+            _jitterSeed = GetInstanceID();
             Instance = new WeaponInstance();
             if (StartWeapon != null)
                 Equip(StartWeapon);
+        }
+
+        /// <summary>Интервал до следующего выстрела с джиттером помощника:
+        /// nominal × (1 + (2·hash − 1) · ±8%), hash — детерминированный из
+        /// seed особи и номера выстрела (PoseMath.Hash01, как индивидуальность
+        /// поз в ShooterPoseDriver). Среднее множителя = 1: средний темп,
+        /// расход магазина и DPS ствола не меняются — сдвигаются только
+        /// моменты выстрелов. Герой (IsHeroOwned) стреляет строго по номиналу.</summary>
+        private float NextShotInterval(float nominal)
+        {
+            if (IsHeroOwned || HelperIntervalJitter <= 0f)
+                return nominal;
+            float h = LastFrontier.Animation.PoseMath.Hash01(_jitterSeed + 53 + _shotIndex * 131);
+            _shotIndex++;
+            return nominal * (1f + (h * 2f - 1f) * HelperIntervalJitter);
         }
 
         /// <summary>Выдать ствол стрелку. Коллекцию забега ведёт игра через WeaponCollection.</summary>
@@ -102,6 +156,7 @@ namespace LastFrontier.Weapons
             Instance.Equip(data);
             _fireTimer = 0f;
             _streamTickTimer = 0f;
+            _tracerCounter = 0;
             OnEquipped?.Invoke(data);
         }
 
@@ -146,7 +201,7 @@ namespace LastFrontier.Weapons
             _fireTimer -= dt;
             float interval = 1f / (Instance.Data.FireRate * Mathf.Max(0.01f, AttackSpeedMultiplier));
             if (_fireTimer > 0f) return;
-            _fireTimer = Mathf.Max(_fireTimer + interval, 0f);
+            _fireTimer = Mathf.Max(_fireTimer + NextShotInterval(interval), 0f);
 
             FireOnce();
         }
@@ -178,6 +233,23 @@ namespace LastFrontier.Weapons
             Vector3 origin = MuzzlePosition;
             Vector3 dir = Muzzle != null ? Muzzle.forward : transform.forward;
 
+            // v3 snapshot: если у стрелка есть IAimSource — направление
+            // берётся из него РОВНО ОДИН запрос на выстрел (все снаряды
+            // выстрела делят это направление). false = в этом тике не
+            // стрелять: выстрел пропущен, боеприпас не тратится.
+            bool hasAimDir = false;
+            if (_aimSource == null) _aimSource = GetComponent<IAimSource>();
+            if (_aimSource != null)
+            {
+                if (!_aimSource.TryGetShotDirection(origin, out Vector3 aimDir))
+                    return;
+                dir = aimDir;
+                hasAimDir = true;
+            }
+            // Угловой разброс ствола поверх направления (замена кубика
+            // промаха при CombatConfig.UseAngularSpread; 0 = без разброса).
+            dir = ApplyBarrelSpread(dir, data.SpreadAngleDeg);
+
             if (data.Falloff == FalloffProfile.Pellet)
             {
                 // «Гром»: весь патрон (9 дробин) веером; сколько реально попадёт —
@@ -196,9 +268,16 @@ namespace LastFrontier.Weapons
                     // Револьверы: второй ствол — из Muzzle2, если задан.
                     Transform muzzle = (i == 1 && Muzzle2 != null) ? Muzzle2 : Muzzle;
                     WeaponProjectile p = GetProjectile();
+                    // Трассер: каждый N-й снаряд стрелка (визуал, на полёт не влияет).
+                    bool tracerShot = data.TracerEveryN > 0
+                        && (++_tracerCounter % data.TracerEveryN == 0);
                     p.Launch(data, Instance, FireContext, this,
                         muzzle != null ? muzzle.position : origin,
-                        muzzle != null ? muzzle.forward : dir);
+                        // С IAimSource все снаряды выстрела летят по одному
+                        // snapshot-направлению; без него — как раньше, по
+                        // forward своего дула.
+                        hasAimDir ? dir : (muzzle != null ? muzzle.forward : dir),
+                        tracerShot: tracerShot);
                 }
             }
 
@@ -233,6 +312,7 @@ namespace LastFrontier.Weapons
                     SpreadDirection(Muzzle2.forward, 0.09f),
                     pelletIndex: i, isSubBarrelPellet: true);
             }
+            OnSubBarrelFired?.Invoke();
         }
 
         // ------------------------------------------------------------------
@@ -300,7 +380,7 @@ namespace LastFrontier.Weapons
             _streamTickTimer -= dt;
             float interval = 1f / (Instance.Data.FireRate * Mathf.Max(0.01f, AttackSpeedMultiplier));
             if (_streamTickTimer > 0f) return;
-            _streamTickTimer = Mathf.Max(_streamTickTimer + interval, 0f);
+            _streamTickTimer = Mathf.Max(_streamTickTimer + NextShotInterval(interval), 0f);
 
             WeaponData data = Instance.Data;
             Vector3 origin = MuzzlePosition;
@@ -362,7 +442,7 @@ namespace LastFrontier.Weapons
             _fireTimer -= dt;
             float interval = 1f / (data.FireRate * Mathf.Max(0.01f, AttackSpeedMultiplier));
             if (_fireTimer > 0f) return;
-            _fireTimer = Mathf.Max(_fireTimer + interval, 0f);
+            _fireTimer = Mathf.Max(_fireTimer + NextShotInterval(interval), 0f);
 
             Vector3 origin = MuzzlePosition;
             Vector3 dir = Muzzle != null ? Muzzle.forward : transform.forward;
@@ -495,6 +575,19 @@ namespace LastFrontier.Weapons
         {
             if (n != null)
                 _netPool.Enqueue(n);
+        }
+
+        /// <summary>v3: угловой разброс ствола (SpreadAngleDeg) — случайные
+        /// повороты по yaw/pitch в пределах ±angleDeg поверх направления
+        /// выстрела. Применяется один раз на выстрел, в момент выстрела.</summary>
+        private static Vector3 ApplyBarrelSpread(Vector3 dir, float angleDeg)
+        {
+            if (angleDeg <= 0f || dir.sqrMagnitude < 0.5f) return dir;
+            Vector3 right = Vector3.Cross(Vector3.up, dir);
+            right = right.sqrMagnitude > 0.001f ? right.normalized : Vector3.right;
+            Quaternion q = Quaternion.AngleAxis(UnityEngine.Random.Range(-angleDeg, angleDeg), Vector3.up)
+                * Quaternion.AngleAxis(UnityEngine.Random.Range(-angleDeg, angleDeg), right);
+            return (q * dir).normalized;
         }
 
         private static Vector3 SpreadDirection(Vector3 forward, float cone)

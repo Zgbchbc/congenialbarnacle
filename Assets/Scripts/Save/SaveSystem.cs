@@ -1,4 +1,5 @@
 using System.IO;
+using LastFrontier.Weapons;
 using UnityEngine;
 
 namespace LastFrontier.Save
@@ -37,6 +38,12 @@ namespace LastFrontier.Save
         public static void Store(SaveData data)
         {
             if (data == null) return;
+            // v3 §6: BestCollectionCount обновляется в единой точке записи меты —
+            // Store зовут конец забега (GameManager.EndRun) и учёт боссов, поэтому
+            // максимум коллекции забега фиксируется без новых вызовов по коду.
+            var collection = Object.FindObjectOfType<WeaponCollection>();
+            if (collection != null && collection.Count > data.BestCollectionCount)
+                data.BestCollectionCount = collection.Count;
             try
             {
                 string json = JsonUtility.ToJson(data, true);

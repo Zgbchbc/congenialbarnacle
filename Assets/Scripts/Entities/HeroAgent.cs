@@ -141,6 +141,13 @@ namespace LastFrontier.Entities
                         desiredYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
                 }
             }
+            // v3 (§2.2): угол огня героя от −Z клампится ±65° — игрок
+            // физически не может целиться шире, прицел по колонне/воротам —
+            // та же точка прицела, а не отдельная механика.
+            float aimDelta = Mathf.DeltaAngle(180f, desiredYaw);
+            desiredYaw = 180f + Mathf.Clamp(aimDelta,
+                -CombatConfig.HeroAimMaxAngleDeg, CombatConfig.HeroAimMaxAngleDeg);
+
             float yaw = Mathf.MoveTowardsAngle(transform.rotation.eulerAngles.y,
                 desiredYaw, TurnSpeed * Time.deltaTime);
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);

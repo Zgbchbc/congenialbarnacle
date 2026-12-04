@@ -160,6 +160,12 @@ namespace LastFrontier.Core
             float speed = kind == ZombieKind.Giant
                 ? 0.50f
                 : DifficultyCurve.ZombieBaseSpeed(_config, RunTime);
+            // Увечье v3: взаимоисключающий ролл из seeded _rng (воспроизводимость
+            // спавна), передача агенту ДО Activate через опциональный контракт —
+            // канонический IZombieAgent.Activate не меняется (план §4.2, вариант A).
+            Mutilation mutilation = MutilationRoller.Roll(_rng, kind);
+            IMutilationReceiver receiver = agent as IMutilationReceiver;
+            if (receiver != null) receiver.SetMutilation(mutilation);
             agent.Activate(kind, lane, hp, speed);
             _alive.Add(agent);
         }

@@ -1,3 +1,4 @@
+using LastFrontier.Weapons;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -19,6 +20,7 @@ namespace LastFrontier.UI
         [SerializeField] private GameObject root;         // затемнение + лист
         [SerializeField] private Button closeButton;      // ✕ 48×48
         [SerializeField] private Button backdropButton;   // тап по затемнению закрывает
+        [SerializeField] private WeaponIconSet weaponIconSet; // v3 §3.4: единый источник силуэтов; null = фолбэк на массив ниже
         [SerializeField] private Sprite[] weaponIcons;    // 21 силуэт, порядок — таблица баланса (A→B→C)
         [SerializeField] private string[] weaponNames;    // 21 название (подписи допустимы только здесь)
 
@@ -61,12 +63,27 @@ namespace LastFrontier.UI
                 var cell = Instantiate(weaponCellPrefab, gridRoot);
                 cell.gameObject.SetActive(true);
                 var icon = cell.transform.Find("Icon")?.GetComponent<Image>();
-                if (icon != null && weaponIcons != null && idx < weaponIcons.Length) icon.sprite = weaponIcons[idx];
+                if (icon != null)
+                {
+                    var s = ResolveIcon(idx);
+                    if (s != null) icon.sprite = s;
+                }
                 var label = cell.transform.Find("Name")?.GetComponent<Text>();
                 if (label != null && weaponNames != null && idx < weaponNames.Length) label.text = weaponNames[idx];
                 cell.onClick.AddListener(() => OnWeaponCell(idx));
                 _cells[i] = cell;
             }
+        }
+
+        /// <summary>Силуэт ячейки: приоритет — WeaponIconSet (WeaponId = индекс+1, порядок таблиц баланса), фолбэк — сериализованный массив сцены.</summary>
+        private Sprite ResolveIcon(int idx)
+        {
+            if (weaponIconSet != null)
+            {
+                var s = weaponIconSet.Get((WeaponId)(idx + 1));
+                if (s != null) return s;
+            }
+            return weaponIcons != null && idx < weaponIcons.Length ? weaponIcons[idx] : null;
         }
 
         private void WireBoost(Button b, System.Action action)

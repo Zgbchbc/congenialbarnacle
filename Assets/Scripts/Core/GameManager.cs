@@ -4,6 +4,7 @@ using LastFrontier.Config;
 using LastFrontier.Entities;
 using LastFrontier.Pooling;
 using LastFrontier.Save;
+using LastFrontier.UI;
 
 namespace LastFrontier.Core
 {
@@ -110,6 +111,7 @@ namespace LastFrontier.Core
         public void SetHelperCount(int count)
         {
             HelperCount = Mathf.Max(0, count);
+            GameUiEvents.PublishSquad(HelperCount, 20); // пипсы отряда в HUD (v3-ui-tech §4)
         }
 
         // ---- Забег ----

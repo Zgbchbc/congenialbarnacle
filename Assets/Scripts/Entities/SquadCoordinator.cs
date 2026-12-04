@@ -8,14 +8,16 @@ using LastFrontier.Weapons;
 namespace LastFrontier.Entities
 {
     /// <summary>
-    /// Отряд игрока: герой + до 6 помощников. Реализует IHeroParty для зомби
+    /// Отряд игрока: герой + до 20 помощников (кап v3 — CombatConfig.MaxHelpers).
+    /// Реализует IHeroParty для зомби
     /// (клон-щит: удар зомби сначала убивает ближайшего помощника),
     /// раздаёт бонусы ворот (темп ×+25% до ×2, урон ×+25% до ×3 — капы
     /// knowledge-base §7) и текущий ствол всем стрелкам.
     ///
     /// Помощники берутся из пула PoolManager по ключу HelperPoolKey
-    /// (регистрирует EntitySpawner). Сверх капа 6 «+помощник» конвертируется
-    /// в лечение +5 HP за очко (difficulty-spec).
+    /// (регистрирует EntitySpawner). Сверх капа «+помощник» конвертируется
+    /// в лечение +5 HP за очко (difficulty-spec). При спавне каждому помощнику
+    /// навешивается/инициализируется HelperAimBrain (v3 snapshot-прицел).
     /// </summary>
     public sealed class SquadCoordinator : MonoBehaviour, IHeroParty
     {
@@ -123,6 +125,11 @@ namespace LastFrontier.Entities
                 HelperAgent h = go.GetComponent<HelperAgent>();
                 if (h == null) { Pools.Release(HelperPoolKey, go); break; }
                 h.Activate(_helpers.Count);
+                // v3: ИИ-прицел помощника. Префаб может не нести компонент —
+                // навешиваем на месте; персональная ошибка — из индекса слота.
+                HelperAimBrain brain = h.GetComponent<HelperAimBrain>();
+                if (brain == null) brain = h.gameObject.AddComponent<HelperAimBrain>();
+                brain.Initialize(_helpers.Count);
                 if (_currentWeapon != null) h.Weapon.Equip(_currentWeapon);
                 h.Weapon.AttackSpeedMultiplier = AttackSpeedMultiplier;
                 h.Weapon.DamageMultiplier = DamageMultiplier;
@@ -180,11 +187,28 @@ namespace LastFrontier.Entities
         }
 
         // ---- Строй и возврат трупов в пул ----
+        // Строй v3: веер 3 ряда 6+7+7 = 20 слотов, шаг x ~0.62, ряды
+        // z +0.3/+0.85/+1.4 за героем. Ряды смещены по x друг относительно
+        // друга на полшага (0.31), чтобы коридоры огня задних рядов не
+        // пересекали позиции своих в передних рядах (план баллистики §2.7).
+        // Ряд 3 из-за сдвига на полшага асимметричен (крайний слот x=+2.17) —
+        // позиция всё равно клампится шириной поля в Update.
         private static readonly Vector2[] SlotOffsets =
         {
-            new Vector2(-0.62f, 0.30f), new Vector2(0.62f, 0.30f),
-            new Vector2(-1.24f, 0.55f), new Vector2(1.24f, 0.55f),
-            new Vector2(-1.86f, 0.80f), new Vector2(1.86f, 0.80f),
+            // Ряд 1 (6): z +0.30
+            new Vector2(-1.55f, 0.30f), new Vector2(-0.93f, 0.30f),
+            new Vector2(-0.31f, 0.30f), new Vector2(0.31f, 0.30f),
+            new Vector2(0.93f, 0.30f), new Vector2(1.55f, 0.30f),
+            // Ряд 2 (7): z +0.85, сдвиг полшага против ряда 1
+            new Vector2(-1.86f, 0.85f), new Vector2(-1.24f, 0.85f),
+            new Vector2(-0.62f, 0.85f), new Vector2(0f, 0.85f),
+            new Vector2(0.62f, 0.85f), new Vector2(1.24f, 0.85f),
+            new Vector2(1.86f, 0.85f),
+            // Ряд 3 (7): z +1.40, сдвиг полшага против ряда 2
+            new Vector2(-1.55f, 1.40f), new Vector2(-0.93f, 1.40f),
+            new Vector2(-0.31f, 1.40f), new Vector2(0.31f, 1.40f),
+            new Vector2(0.93f, 1.40f), new Vector2(1.55f, 1.40f),
+            new Vector2(2.17f, 1.40f),
         };
 
         private void Update()

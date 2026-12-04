@@ -26,6 +26,8 @@ namespace LastFrontier.Bosses
 
         [Tooltip("Свет сцены для перекраски палитры.")]
         public Light Sun;
+        [Tooltip("Reflection Probe локаций: перерендер при завершении смены арены (§6.2 арт-дирекшна — свой отпечаток на арену, не каждый кадр).")]
+        public ReflectionProbe ArenaProbe;
         [Tooltip("Скорость перекраски тумана/света, с.")]
         public float PaletteBlendSeconds = 1.0f;
 
@@ -73,6 +75,7 @@ namespace LastFrontier.Bosses
                 if (gen != _generation) return; // прервано другим запросом
                 TransitionInProgress = false;
                 CurrentArena = id;
+                RefreshArenaProbe();
                 Interactives?.ActivateFor(id);
                 BossEvents.RaiseArenaReady(id);
                 onReady?.Invoke();
@@ -94,6 +97,7 @@ namespace LastFrontier.Bosses
                     if (gen != _generation) return;
                     TransitionInProgress = false;
                     CurrentArena = null;
+                    RefreshArenaProbe();
                     BossEvents.RaiseArenaReturned();
                     onDone?.Invoke();
                 });
@@ -118,8 +122,16 @@ namespace LastFrontier.Bosses
             Interactives?.DeactivateAll();
             if (Street != null) Street.SnapShown();
             ApplyPaletteImmediate(Street);
+            RefreshArenaProbe();
             TransitionInProgress = false;
             CurrentArena = null;
+        }
+
+        // Отпечаток окружения — по одному перерендеру на завершённую смену локации
+        // (арт-дирекшн §6.2: проба своя на арену, обновление при смене, не каждый кадр).
+        void RefreshArenaProbe()
+        {
+            if (ArenaProbe != null) ArenaProbe.RenderProbe();
         }
 
         // Начало любого перехода: старое поколение умирает, полуподнятых групп не остаётся.
@@ -151,7 +163,7 @@ namespace LastFrontier.Bosses
             // near/far едут к палитре цели, множитель яркости не опускается ниже 0.85.
             Color fogFrom = RenderSettings.fogColor;
             float nearFrom = RenderSettings.fogStartDistance, farFrom = RenderSettings.fogEndDistance;
-            Color skyFrom = RenderSettings.ambientSkyColor, groundFrom = RenderSettings.ambientGroundColor;
+            Color skyFrom = RenderSettings.ambientSkyColor, equatorFrom = RenderSettings.ambientEquatorColor, groundFrom = RenderSettings.ambientGroundColor;
             float ambFrom = RenderSettings.ambientIntensity;
             Color sunFrom = Sun != null ? Sun.color : target.SunColor;
             float sunIntFrom = Sun != null ? Sun.intensity : target.SunIntensity;
@@ -165,6 +177,7 @@ namespace LastFrontier.Bosses
                 RenderSettings.fogStartDistance = Mathf.Lerp(nearFrom, target.FogNear, k);
                 RenderSettings.fogEndDistance = Mathf.Lerp(farFrom, target.FogFar, k);
                 RenderSettings.ambientSkyColor = Color.Lerp(skyFrom, target.HemisphereSky, k);
+                RenderSettings.ambientEquatorColor = Color.Lerp(equatorFrom, target.HemisphereEquator, k);
                 RenderSettings.ambientGroundColor = Color.Lerp(groundFrom, target.HemisphereGround, k);
                 RenderSettings.ambientIntensity = Mathf.Lerp(ambFrom, target.HemisphereIntensity, k);
                 if (Sun != null)
@@ -187,6 +200,7 @@ namespace LastFrontier.Bosses
             RenderSettings.fogEndDistance = g.FogFar;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = g.HemisphereSky;
+            RenderSettings.ambientEquatorColor = g.HemisphereEquator;
             RenderSettings.ambientGroundColor = g.HemisphereGround;
             RenderSettings.ambientIntensity = g.HemisphereIntensity;
             if (Sun != null) { Sun.color = g.SunColor; Sun.intensity = g.SunIntensity; }

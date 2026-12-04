@@ -92,7 +92,9 @@ namespace LastFrontier.Entities
             if (giantPrefab != null)
                 RegisterZombiePool(ZombieKind.Giant, giantPrefab, 1, 1);
             if (_helperPrefab != null)
-                _pools.Register(SquadCoordinator.HelperPoolKey, _helperPrefab, 2, SquadCoordinator.MaxHelpers);
+                // v3: пул помощников предсоздаётся сразу на весь кап отряда (20).
+                _pools.Register(SquadCoordinator.HelperPoolKey, _helperPrefab,
+                    SquadCoordinator.MaxHelpers, SquadCoordinator.MaxHelpers);
         }
 
         private void RegisterZombiePool(ZombieKind kind, GameObject prefab, int prewarm, int cap)

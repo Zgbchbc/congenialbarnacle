@@ -1,4 +1,5 @@
 using UnityEngine;
+using LastFrontier.Combat;
 
 namespace LastFrontier.Weapons
 {
@@ -69,6 +70,9 @@ namespace LastFrontier.Weapons
         /// </summary>
         public static bool RollSpreadMiss(WeaponData data, DistanceZone zone, bool targetIsIsolated)
         {
+            // v3: при включённом угловом разбросе кубик промаха отключён —
+            // промах решает геометрия выстрела (SpreadAngleDeg), а не таблица.
+            if (CombatConfig.UseAngularSpread) return false;
             if (!targetIsIsolated) return false;
             float chance = zone == DistanceZone.Mid ? data.SpreadMidMissChance
                          : zone == DistanceZone.Far ? data.SpreadFarMissChance

@@ -1,5 +1,6 @@
 using System;
 using LastFrontier.Core;
+using LastFrontier.Gameplay;
 using UnityEngine;
 
 namespace LastFrontier.UI
@@ -76,6 +77,19 @@ namespace LastFrontier.UI
     }
 
     /// <summary>
+    /// Очередь наград колонн v3 (v3-ui-tech §5). Реализует ГЕЙМПЛЕЙНАЯ сторона
+    /// (колонны/ротация), UI только читает дескрипторы RewardOffer и слушает события.
+    /// Индекс — позиция колонны в ряду (0 = активная/ближняя).
+    /// </summary>
+    public interface IColumnRewardSource
+    {
+        RewardOffer CurrentReward { get; }
+        RewardOffer RewardAt(int queueIndex);
+        event Action<int, RewardOffer> RewardAssigned; // колонне queueIndex назначена награда
+        event Action<int> RewardGranted;               // награда колонны queueIndex выдана игроку
+    }
+
+    /// <summary>
     /// Шина событий геймплей → UI. Геймплей вызывает Publish*, UI подписывается в OnEnable.
     /// Статика допустима: HUD в игре один.
     /// </summary>
@@ -87,6 +101,8 @@ namespace LastFrontier.UI
         public static event Action<BtsPhase, float> BtsChanged;      // фаза, прогресс фазы 0..1
         public static event Action<GiantPhase> GiantPhaseChanged;
         public static event Action<float> GiantTelegraphTick;        // остаток телеграфа 1..0 во время Telegraph
+        public static event Action<string, float, float> BossHealthChanged; // v3 §5: bossId, current, max — публикует BossManager с троттлингом
+        public static event Action<int, int> SquadChanged;                  // v3 §5: count, max (20) — публикует GameManager.SetHelperCount
 
         public static void PublishHealth(float current, float max) => HealthChanged?.Invoke(current, max);
         public static void PublishWeapon(WeaponViewState s) => WeaponChanged?.Invoke(s);
@@ -94,5 +110,7 @@ namespace LastFrontier.UI
         public static void PublishBts(BtsPhase phase, float progress) => BtsChanged?.Invoke(phase, progress);
         public static void PublishGiant(GiantPhase phase) => GiantPhaseChanged?.Invoke(phase);
         public static void PublishGiantTelegraph(float remain01) => GiantTelegraphTick?.Invoke(remain01);
+        public static void PublishBossHealth(string bossId, float current, float max) => BossHealthChanged?.Invoke(bossId, current, max);
+        public static void PublishSquad(int count, int max) => SquadChanged?.Invoke(count, max);
     }
 }

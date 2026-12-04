@@ -167,6 +167,26 @@ namespace LastFrontier.Bosses
 
         BtsPhase _lastPhase = (BtsPhase)(-1);
 
+        // Троттлинг BossHealthChanged (v3-ui-tech §5): изменение ≥0,5% max ИЛИ раз в 100 мс.
+        BossBase _hpPublishedBoss;
+        float _hpPublishedValue = -1f;
+        float _hpPublishedAt = -1f;
+
+        void PublishBossHealthThrottled()
+        {
+            var boss = ActiveBoss;
+            if (boss == null || boss.MaxHp <= 0f) return;
+            float now = Time.unscaledTime;
+            bool bossChanged = boss != _hpPublishedBoss;
+            bool bigDelta = Mathf.Abs(boss.Hp - _hpPublishedValue) >= boss.MaxHp * 0.005f;
+            bool due = now - _hpPublishedAt >= 0.1f;
+            if (!bossChanged && !bigDelta && !due) return;
+            _hpPublishedBoss = boss;
+            _hpPublishedValue = boss.Hp;
+            _hpPublishedAt = now;
+            GameUiEvents.PublishBossHealth(boss.Id.ToString(), boss.Hp, boss.MaxHp);
+        }
+
         /// <summary>
         /// Фаза цикла для GameUiEvents.BtsChanged. BossWarning — последние 5 с
         /// перед моментом босса в окне (AudioDirector играет bts_warning на
@@ -181,6 +201,7 @@ namespace LastFrontier.Bosses
             {
                 phase = BtsPhase.BossActive;
                 progress = ActiveBoss.MaxHp > 0f ? 1f - Mathf.Clamp01(ActiveBoss.Hp / ActiveBoss.MaxHp) : 0f;
+                PublishBossHealthThrottled(); // абсолютные числа HP для BossHealthBar (v3 §2)
             }
             else if (!inWindow)
             {

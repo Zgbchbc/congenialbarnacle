@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LastFrontier.UI;
 using UnityEngine;
 
 namespace LastFrontier.Weapons
@@ -65,11 +66,13 @@ namespace LastFrontier.Weapons
 
             _collected.Add(id);
             OnWeaponCollected?.Invoke(id, _collected.Count);
+            GameUiEvents.PublishCollection(_collected.Count, TotalWeapons); // счётчик HUD x/21 (v3-ui-tech §5)
 
             if (_collected.Count >= TotalWeapons && !IsExhausted)
             {
                 IsExhausted = true;
                 OnExhausted?.Invoke();
+                GameUiEvents.PublishCollection(TotalWeapons, TotalWeapons); // 21/21 EXHAUSTED в HUD
             }
             return true;
         }
