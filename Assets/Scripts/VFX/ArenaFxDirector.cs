@@ -796,7 +796,7 @@ namespace LastFrontier.VFX
                     startLifetime = Random.Range(0.25f, 0.6f),
                     startSize = Random.Range(0.03f, 0.07f),
                     startColor = new Color(1f, 0.85f, 0.55f, 1f),
-                    startRotation3D = new Vector3(0f, 0f, ang)
+                    rotation3D = new Vector3(0f, 0f, ang)
                 };
                 _sparks.Emit(ep, 1);
             }
