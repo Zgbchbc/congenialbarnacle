@@ -76,11 +76,11 @@ namespace LastFrontier.Editor
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, BundleId);
 
             // Версия: имя — из LF_VERSION_NAME, код — номер запуска Actions (всегда растёт).
-            string versionName = Environment.GetEnvironmentVariable("LF_VERSION_NAME");
+            string versionName = System.Environment.GetEnvironmentVariable("LF_VERSION_NAME");
             if (!string.IsNullOrEmpty(versionName))
                 PlayerSettings.bundleVersion = versionName;
 
-            string versionCode = Environment.GetEnvironmentVariable("LF_VERSION_CODE");
+            string versionCode = System.Environment.GetEnvironmentVariable("LF_VERSION_CODE");
             if (int.TryParse(versionCode, out int code) && code > 0)
                 PlayerSettings.Android.bundleVersionCode = code;
 
@@ -105,10 +105,10 @@ namespace LastFrontier.Editor
 
         private static void ApplySigning()
         {
-            string base64 = Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_BASE64");
-            string storePass = Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_PASS");
-            string alias = Environment.GetEnvironmentVariable("ANDROID_KEY_ALIAS");
-            string aliasPass = Environment.GetEnvironmentVariable("ANDROID_KEY_ALIAS_PASS");
+            string base64 = System.Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_BASE64");
+            string storePass = System.Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_PASS");
+            string alias = System.Environment.GetEnvironmentVariable("ANDROID_KEY_ALIAS");
+            string aliasPass = System.Environment.GetEnvironmentVariable("ANDROID_KEY_ALIAS_PASS");
 
             if (string.IsNullOrEmpty(base64) || string.IsNullOrEmpty(storePass) ||
                 string.IsNullOrEmpty(alias) || string.IsNullOrEmpty(aliasPass))

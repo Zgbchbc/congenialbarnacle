@@ -144,9 +144,12 @@ namespace LastFrontier.EditorTools
             rotation.enabled = true;
             rotation.z = new ParticleSystem.MinMaxCurve(-Mathf.PI / 2f, Mathf.PI / 2f); // ±90°/с
 
-            ps.lights.enabled = false;
-            ps.trails.enabled = false;
-            ps.collision.enabled = false;
+            var lights = ps.lights;
+            lights.enabled = false;
+            var trails = ps.trails;
+            trails.enabled = false;
+            var collision = ps.collision;
+            collision.enabled = false;
 
             var renderer = ps.GetComponent<ParticleSystemRenderer>();
             if (renderer != null)

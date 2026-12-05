@@ -168,7 +168,7 @@ namespace LastFrontier.Editor
             mf.sharedMesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
             var mr = visual.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadow = false;
+            mr.receiveShadows = false;
             visual.AddComponent<ProjectileVisual>();
             PrefabUtility.SaveAsPrefabAsset(root, ProjectilePrefabPath);
             Object.DestroyImmediate(root);
