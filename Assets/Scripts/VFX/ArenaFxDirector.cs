@@ -568,7 +568,7 @@ namespace LastFrontier.VFX
 
             var coneTr = c.Cone.transform;
             coneTr.position = c.Fixture;
-            coneTr.rotation = Quaternion.FromUnitVectors(Vector3.up, dir / len);
+            coneTr.rotation = Quaternion.FromToRotation(Vector3.up, dir / len);
             coneTr.localScale = new Vector3(ConeBaseRadius, len, ConeBaseRadius);
 
             float alpha = c.Mode == 2
@@ -796,7 +796,7 @@ namespace LastFrontier.VFX
                     startLifetime = Random.Range(0.25f, 0.6f),
                     startSize = Random.Range(0.03f, 0.07f),
                     startColor = new Color(1f, 0.85f, 0.55f, 1f),
-                    startRotation = ang
+                    startRotation3D = new Vector3(0f, 0f, ang)
                 };
                 _sparks.Emit(ep, 1);
             }
@@ -1200,7 +1200,7 @@ namespace LastFrontier.VFX
             grad.SetKeys(
                 new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
                 new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
-            col.gradient = grad;
+            col.color = new ParticleSystem.MinMaxGradient(grad);
 
             var size = ps.sizeOverLifetime;
             size.enabled = true;

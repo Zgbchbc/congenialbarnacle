@@ -73,7 +73,7 @@ namespace LastFrontier.Core
             // Фабрику зомби ставит модуль Entities (EntitySpawner) через
             // SetZombieFactory при старте сцены; до этого фабрика возвращает
             // null и RunDirector просто пропускает спавн.
-            Director = new RunDirector(_config, Lanes, ZombieFactoryStub, Environment.TickCount + 1);
+            Director = new RunDirector(_config, Lanes, ZombieFactoryStub, System.Environment.TickCount + 1);
 
             RegisterPools();
             State = GameState.MainMenu;
@@ -104,7 +104,7 @@ namespace LastFrontier.Core
         public void SetZombieFactory(Func<ZombieKind, IZombieAgent> factory)
         {
             if (factory == null) return;
-            Director = new RunDirector(_config, Lanes, factory, Environment.TickCount + 1);
+            Director = new RunDirector(_config, Lanes, factory, System.Environment.TickCount + 1);
         }
 
         /// <summary>Число помощников для формулы HP боссов; ставит SquadCoordinator.</summary>

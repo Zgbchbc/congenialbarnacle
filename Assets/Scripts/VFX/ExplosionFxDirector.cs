@@ -252,7 +252,7 @@ namespace LastFrontier.VFX
                 startLifetime = 0.5f,
                 startSize = Random.Range(0.28f, 0.42f),
                 startColor = new Color(0.337f, 0.353f, 0.369f, 0.35f), // #565A5E, alpha 0.35
-                startRotation = Random.Range(0f, Mathf.PI * 2f),
+                startRotation3D = new Vector3(0f, 0f, Random.Range(0f, Mathf.PI * 2f)),
                 angularVelocity = Random.Range(-30f, 30f)
             };
             _smoke.Emit(ep, 1);
@@ -460,7 +460,7 @@ namespace LastFrontier.VFX
                     startLifetime = Random.Range(0.45f, 0.85f),
                     startSize = Random.Range(0.08f, 0.22f),
                     startColor = p.DebrisColor,
-                    startRotation = Random.Range(0f, Mathf.PI * 2f),
+                    startRotation3D = new Vector3(0f, 0f, Random.Range(0f, Mathf.PI * 2f)),
                     angularVelocity = Random.Range(-260f, 260f) // кувырок осколка, а не полёт «монеты» лицом к камере
                 };
                 _debris.Emit(ep, 1);
@@ -484,7 +484,7 @@ namespace LastFrontier.VFX
                     startLifetime = life,
                     startSize = Random.Range(0.45f, 0.8f), // рост до ~2 м — sizeOverLifetime эмиттера
                     startColor = c,
-                    startRotation = Random.Range(0f, Mathf.PI * 2f),
+                    startRotation3D = new Vector3(0f, 0f, Random.Range(0f, Mathf.PI * 2f)),
                     angularVelocity = Random.Range(-40f, 40f) // медленный перевал клуба, у каждого — свой
                 };
                 _smoke.Emit(ep, 1);
@@ -507,7 +507,7 @@ namespace LastFrontier.VFX
                     startLifetime = Random.Range(0.5f, 0.9f),
                     startSize = Random.Range(0.5f, 0.85f),
                     startColor = dustColor,
-                    startRotation = Random.Range(0f, Mathf.PI * 2f),
+                    startRotation3D = new Vector3(0f, 0f, Random.Range(0f, Mathf.PI * 2f)),
                     angularVelocity = Random.Range(-30f, 30f)
                 };
                 _smoke.Emit(ep, 1);
@@ -726,7 +726,7 @@ namespace LastFrontier.VFX
                 // и осколки не штампуются одним углом на всех).
                 var rot = ps.rotationOverLifetime;
                 rot.enabled = true;
-                rot.rotation = new ParticleSystem.MinMaxCurve(1f);
+                rot.x = new ParticleSystem.MinMaxCurve(1f); // в 2022.3 единая кривая задаётся через x (separateAxes=false)
             }
 
             if (dampen)
@@ -747,7 +747,7 @@ namespace LastFrontier.VFX
                 grad.SetKeys(
                     new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
                     new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
-                col.gradient = grad;
+                col.color = new ParticleSystem.MinMaxGradient(grad);
             }
 
             var size = ps.sizeOverLifetime;
