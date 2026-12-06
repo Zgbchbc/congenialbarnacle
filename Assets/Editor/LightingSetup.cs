@@ -349,7 +349,7 @@ namespace LastFrontier.Editor
                 LightingSettings settings = AssetDatabase.LoadAssetAtPath<LightingSettings>(LightingSettingsPath);
                 if (settings == null)
                 {
-                    settings = ScriptableObject.CreateInstance<LightingSettings>();
+                    settings = new LightingSettings();
                     AssetDatabase.CreateAsset(settings, LightingSettingsPath);
                 }
                 // Сцена полностью динамическая: запечённый и realtime GI не используются.

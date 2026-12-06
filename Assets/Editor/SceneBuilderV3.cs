@@ -112,6 +112,7 @@ using LastFrontier.Weapons;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace LastFrontier.Editor
@@ -746,10 +747,10 @@ namespace LastFrontier.Editor
                     var slot = FindDeep(contents.transform, "VisualSlot_RomanColumnS0");
                     if (slot != null && slot.childCount == 0)
                         InstantiateModelInto(slot, ModelRoot + "/RomanColumn_S0.fbx", contents.scene);
-                    var sign = contents.GetComponentInChildren<ColumnRewardSign>(true);
-                    if (sign != null && iconSet != null)
+                    var existingSign = contents.GetComponentInChildren<ColumnRewardSign>(true);
+                    if (existingSign != null && iconSet != null)
                     {
-                        var so = new SerializedObject(sign);
+                        var so = new SerializedObject(existingSign);
                         var prop = so.FindProperty("iconSet");
                         if (prop != null && prop.objectReferenceValue == null)
                         {
